@@ -199,9 +199,22 @@ def test_cmd_endpoint_temp_change_keeps_eco(client, auth_headers, api_module, mo
     mocker.patch("routers.devices_control._send_cmd", AsyncMock(return_value=True))
     mocker.patch("routers.devices_control._verify_temp_command", AsyncMock(return_value=True))
     send_eco = mocker.patch.object(worker, "_send_eco", AsyncMock(return_value=True))
-    r = client.post("/devices/ac1.local/cmd", headers=auth_headers, json={"params": {"target_temperature": 23}})
+    r = client.post("/devices/ac1.local/cmd", headers=auth_headers, json={"params": {"target_temperature": 25}})
     assert r.json()["ok"] is True
     send_eco.assert_awaited_once_with("ac1.local", "on", remember=False)
+    assert api_module._state["devices"][0]["eco_wanted"] is True
+
+
+def test_cmd_endpoint_cool_temp_below_min_setpoint_skips_eco(client, auth_headers, api_module, mocker):
+    # ECO would raise a COOL setpoint below 24°C to 24°C, undoing the user's change
+    import worker
+    api_module._state["devices"].append({"host": "ac1.local", "name": "LR", "eco_wanted": True, "_retry_queue": []})
+    api_module._state["device_state"]["ac1.local"] = {"mode": "COOL", "eco": True}
+    mocker.patch("routers.devices_control._send_cmd", AsyncMock(return_value=True))
+    mocker.patch("routers.devices_control._verify_temp_command", AsyncMock(return_value=True))
+    send_eco = mocker.patch.object(worker, "_send_eco", AsyncMock(return_value=True))
+    client.post("/devices/ac1.local/cmd", headers=auth_headers, json={"params": {"target_temperature": 22}})
+    send_eco.assert_not_awaited()
     assert api_module._state["devices"][0]["eco_wanted"] is True
 
 

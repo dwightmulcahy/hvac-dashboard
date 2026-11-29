@@ -1,7 +1,8 @@
-"""ECO AUTO (per-device `eco_auto`, replaces KEEP): in COOL, ECO on while the
-room is below target and off while it's above; HEAT is mirrored. Acts only
-when the decision changes, so a manual ECO toggle holds until the room
-crosses target again."""
+"""ECO AUTO (per-device `eco_auto`, replaces KEEP): in COOL, ECO on once the
+room is ECO_AUTO_BAND below target and off once it's that far above; HEAT is
+mirrored. Acts only when the decision changes, so a manual ECO toggle holds
+until the room crosses the band again. Presses are rate-limited and ECO is
+never turned on in COOL below ECO_COOL_MIN_SETPOINT."""
 
 import json
 
@@ -35,8 +36,8 @@ def eco_presses(worker_module, mocker):
 
 
 @pytest.mark.parametrize("mode,indoor,want", [
-    ("COOL", "23.5", "on"), ("COOL", "24.5", "off"),
-    ("HEAT", "24.5", "on"), ("HEAT", "23.5", "off"),
+    ("COOL", "23.0", "on"), ("COOL", "25.0", "off"),
+    ("HEAT", "25.0", "on"), ("HEAT", "23.0", "off"),
 ])
 @pytest.mark.asyncio
 async def test_direction_per_mode(worker_module, eco_presses, mode, indoor, want):
@@ -67,6 +68,7 @@ async def test_acts_only_on_change_so_manual_toggle_holds(worker_module, eco_pre
     assert eco_presses == ["on"]
     worker_module._state["device_state"]["ac1.local"]["current_temperature"] = "25.0"
     await worker_module._check_eco_auto(d)
+    d["_eco_auto_pressed_at"] = None  # past the dwell window
     worker_module._state["device_state"]["ac1.local"]["current_temperature"] = "23.0"
     await worker_module._check_eco_auto(d)
     assert eco_presses == ["on", "on"]  # already off at 25 → no press; back below → on
@@ -120,6 +122,57 @@ async def test_failed_press_retried_next_poll(worker_module, mocker):
     await worker_module._check_eco_auto(d)
     await worker_module._check_eco_auto(d)
     assert calls == ["on", "on"]
+
+
+@pytest.mark.parametrize("indoor", ["23.5", "24.0", "24.5"])
+@pytest.mark.asyncio
+async def test_inside_band_no_change(worker_module, eco_presses, indoor):
+    d = _device(worker_module)
+    _ds(worker_module, mode="COOL", current_temperature=indoor, eco=False)
+    await worker_module._check_eco_auto(d)
+    assert eco_presses == []
+
+
+@pytest.mark.asyncio
+async def test_no_flapping_across_overnight_readings(worker_module, eco_presses, mocker):
+    # regression: 23.5/24.5 readings around a 24°C target flipped ECO ~25×/night
+    clock = [1000.0]
+    mocker.patch.object(worker_module.time, "time", side_effect=lambda: clock[0])
+    d = _device(worker_module)
+    _ds(worker_module, mode="COOL", current_temperature="23.0", eco=False)
+    for reading in ["23.0", "24.5", "23.5", "25.0", "25.0"]:
+        worker_module._state["device_state"]["ac1.local"]["current_temperature"] = reading
+        await worker_module._check_eco_auto(d)
+        clock[0] += 240  # 4-min polls
+    assert eco_presses == ["on"]  # 25.0 arrived inside the dwell window
+    clock[0] += worker_module.ECO_AUTO_MIN_DWELL_SECS
+    await worker_module._check_eco_auto(d)
+    assert eco_presses == ["on", "off"]
+
+
+@pytest.mark.asyncio
+async def test_cool_below_min_setpoint_never_enables_eco(worker_module, eco_presses):
+    # regression: ECO on at a 22°C COOL target made the unit raise it to 24°C
+    d = _device(worker_module)
+    _ds(worker_module, mode="COOL", current_temperature="21.0", target_temperature="22", eco=False)
+    await worker_module._check_eco_auto(d)
+    await worker_module._check_eco_auto(d)
+    assert eco_presses == []
+    assert d["_eco_auto_blocked"] == 22.0
+    # HEAT is unaffected
+    _ds(worker_module, mode="HEAT", current_temperature="23.0", target_temperature="22", eco=False)
+    await worker_module._check_eco_auto(d)
+    assert eco_presses == ["on"]
+
+
+@pytest.mark.asyncio
+async def test_maintain_eco_skips_cool_below_min_setpoint(worker_module, mocker):
+    send = mocker.patch.object(worker_module, "_send_eco", return_value=True)
+    d = _device(worker_module, eco_wanted=True)
+    _ds(worker_module, mode="COOL", current_temperature="23.0", target_temperature="22", eco=False)
+    await worker_module._maintain_eco(d, force=True)
+    await worker_module._maintain_eco(d)
+    send.assert_not_called()
 
 
 def test_device_config_accepts_eco_auto(client, auth_headers, api_module):

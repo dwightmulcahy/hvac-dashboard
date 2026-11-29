@@ -475,6 +475,19 @@ ECO_REAPPLY_MAX_TRIES = 2          # per mode, when a poll shows the unit droppe
 ECO_NO_REAPPLY_MODES = ("OFF", "FAN_ONLY")
 
 
+# Midea/Innovair units raise a COOL setpoint below this to it when ECO turns
+# on (observed: 22°C → 24°C right after an ECO AUTO press) and keep it after
+# ECO goes off, so ECO is never pressed in COOL below it.
+ECO_COOL_MIN_SETPOINT = 24.0
+
+
+def _eco_bumps_setpoint(mode: str, target) -> bool:
+    try:
+        return mode == "COOL" and float(target) < ECO_COOL_MIN_SETPOINT
+    except (TypeError, ValueError):
+        return False
+
+
 def _eco_reported(ds: dict) -> bool:
     if ds.get("eco") is not None:
         return bool(ds["eco"])
@@ -501,6 +514,8 @@ async def _maintain_eco(device: dict, *, force: bool = False):
     mode = ds.get("mode", "OFF")
     if mode in ECO_NO_REAPPLY_MODES:
         return
+    if _eco_bumps_setpoint(mode, ds.get("target_temperature")):
+        return  # pressing ECO would raise the setpoint we (or a schedule) just set
     if device.get("_eco_reapply_mode") != mode:
         device["_eco_reapply_mode"] = mode
         device["_eco_reapply_tries"] = 0
@@ -526,22 +541,29 @@ def _commands_touch_climate(commands) -> bool:
 
 
 ECO_AUTO_MODES = ("COOL", "HEAT")
+ECO_AUTO_BAND = 1.0                # °C past target before ECO AUTO switches
+ECO_AUTO_MIN_DWELL_SECS = 20 * 60  # min time between ECO AUTO presses
 
 
 def _eco_auto_wanted(mode: str, indoor: float, target: float) -> bool | None:
-    """ECO AUTO decision: True once the room is past target in the direction
-    the mode drives it (COOL: below, HEAT: above), False when it's short of
-    target, None when exactly at target (no change)."""
-    if indoor == target:
-        return None
-    return indoor < target if mode == "COOL" else indoor > target
+    """ECO AUTO decision with hysteresis: True once the room is ECO_AUTO_BAND
+    past target in the direction the mode drives it (COOL: below, HEAT:
+    above), False once it's ECO_AUTO_BAND short of target, None inside the
+    band (no change)."""
+    delta = (target - indoor) if mode == "COOL" else (indoor - target)
+    if delta >= ECO_AUTO_BAND:
+        return True
+    if delta <= -ECO_AUTO_BAND:
+        return False
+    return None
 
 
 async def _check_eco_auto(device: dict):
-    """ECO AUTO (per-device `eco_auto`, COOL/HEAT only): ECO on while the
-    room is past target, off while it's short of it. Acts only when the
-    decision changes, so a manual ECO toggle holds until the room crosses
-    target again."""
+    """ECO AUTO (per-device `eco_auto`, COOL/HEAT only): ECO on once the
+    room is well past target, off once it's well short of it. Acts only when
+    the decision changes, so a manual ECO toggle holds until the room crosses
+    the band again; presses are at least ECO_AUTO_MIN_DWELL_SECS apart, and
+    never turn ECO on in COOL below ECO_COOL_MIN_SETPOINT."""
     if not device.get("eco_auto"):
         device["_eco_auto_last"] = None
         return
@@ -568,8 +590,19 @@ async def _check_eco_auto(device: dict):
         device["eco_wanted"] = want
         device["_eco_auto_last"] = want
         return
+    if want and _eco_bumps_setpoint(mode, target):
+        if device.get("_eco_auto_blocked") != target:
+            device["_eco_auto_blocked"] = target
+            _add_log(f"{name}: 🌿 ECO AUTO — not enabling ECO: unit would raise "
+                     f"{target:g}°C to {ECO_COOL_MIN_SETPOINT:g}°C", "info")
+        return
+    last_press = device.get("_eco_auto_pressed_at")
+    if last_press is not None and time.time() - last_press < ECO_AUTO_MIN_DWELL_SECS:
+        return
     if await _send_eco(host, state):
         device["_eco_auto_last"] = want
+        device["_eco_auto_pressed_at"] = time.time()
+        device["_eco_auto_blocked"] = None
         rel = "below" if indoor < target else "above"
         _add_log(f"{name}: 🌿 ECO AUTO — {indoor:g}°C {rel} target {target:g}°C, ECO {state}", "info")
 
