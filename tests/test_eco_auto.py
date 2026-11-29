@@ -36,8 +36,8 @@ def eco_presses(worker_module, mocker):
 
 
 @pytest.mark.parametrize("mode,indoor,want", [
-    ("COOL", "23.0", "on"), ("COOL", "25.0", "off"),
-    ("HEAT", "25.0", "on"), ("HEAT", "23.0", "off"),
+    ("COOL", "23.5", "on"), ("COOL", "24.5", "off"),
+    ("HEAT", "24.5", "on"), ("HEAT", "23.5", "off"),
 ])
 @pytest.mark.asyncio
 async def test_direction_per_mode(worker_module, eco_presses, mode, indoor, want):
@@ -124,7 +124,7 @@ async def test_failed_press_retried_next_poll(worker_module, mocker):
     assert calls == ["on", "on"]
 
 
-@pytest.mark.parametrize("indoor", ["23.5", "24.0", "24.5"])
+@pytest.mark.parametrize("indoor", ["23.6", "24.0", "24.4"])
 @pytest.mark.asyncio
 async def test_inside_band_no_change(worker_module, eco_presses, indoor):
     d = _device(worker_module)
@@ -144,7 +144,7 @@ async def test_no_flapping_across_overnight_readings(worker_module, eco_presses,
         worker_module._state["device_state"]["ac1.local"]["current_temperature"] = reading
         await worker_module._check_eco_auto(d)
         clock[0] += 240  # 4-min polls
-    assert eco_presses == ["on"]  # 25.0 arrived inside the dwell window
+    assert eco_presses == ["on"]  # 24.5/25.0 arrived inside the dwell window
     clock[0] += worker_module.ECO_AUTO_MIN_DWELL_SECS
     await worker_module._check_eco_auto(d)
     assert eco_presses == ["on", "off"]
