@@ -38,7 +38,7 @@ See [`ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for how the backend is structure
 ### Automation (server-side, 24/7)
 - **Schedules** — power / mode / temp / 🌿 ECO on-off actions, time + day-of-week per device, evaluated every minute server-side, resilient to poll-timing drift and missed-while-down recovery
 - **Max temp guard** — auto-turns on AC when room exceeds configurable threshold, off when cooled (with hysteresis to prevent rapid cycling; guard hours only block the trigger, never the auto-off recovery)
-- **ECO AUTO** — per-device (Settings → Devices → Eco auto): in COOL, turns the unit's ECO preset on while the room is below the setpoint and off while it's above (HEAT mirrored). Only acts when the room crosses the setpoint, so a manual ECO toggle sticks until then. Replaces the former KEEP mode (devices that had KEEP on get ECO AUTO on)
+- **ECO AUTO** — per-device (Settings → Devices → Eco auto): in COOL, turns the unit's ECO preset on once the room is 1°C below the setpoint and off once it's 1°C above (HEAT mirrored), at most one switch per 20 min. Only acts when the room crosses that band, so a manual ECO toggle sticks until then. Never enables ECO in COOL below 24°C — the unit would raise the setpoint to 24°C. Replaces the former KEEP mode (devices that had KEEP on get ECO AUTO on)
 - **Vacation mode** — turns off all units, sets high temp guard (configurable), pauses all schedules, optional auto-end after N days
 - **Beeper sync** — saved beeper state read from device, not pushed to it
 - **Reboot detection** — logs when dongle uptime resets

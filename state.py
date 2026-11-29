@@ -93,7 +93,7 @@ DEVICE_DEFAULTS = {
     "locked_target_temp": None,
     # gates IR-dependent features (display toggle, etc.) — most units don't have one soldered on
     "has_ir_emitter": False,
-    # ECO AUTO: in COOL/HEAT, ECO on while the room is past target, off while short of it
+    # ECO AUTO: in COOL/HEAT, ECO on once the room is ECO_AUTO_BAND past target, off once short of it
     "eco_auto": False,
     "_max_temp_active": False,
     "_pre_autocool_mode": None,
@@ -104,6 +104,8 @@ DEVICE_DEFAULTS = {
     "_last_mode": None,
     "_last_active_mode": None,    # last non-OFF mode seen/sent — kiosk turns an OFF unit back on in this
     "_eco_auto_last": None,        # last ECO AUTO decision (True/False), acts only on change
+    "_eco_auto_pressed_at": None,  # epoch of the last ECO AUTO press (dwell timer)
+    "_eco_auto_blocked": None,     # COOL target ECO AUTO refused ECO at (logged once)
     "_sleep": None,                # active sleep curve: {sch_id, start, end, mode, last, seen, stopped}
     "_away_snapshot": None,        # {mode, target_temperature} to restore when AWAY ends
     # ECO intent: True/False once the user or a schedule sets ECO, None = never
