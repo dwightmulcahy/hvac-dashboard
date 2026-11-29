@@ -2348,7 +2348,7 @@ function renderIPList(){
     <div class="dev-hcell">SEER</div>
     <div class="dev-hcell">Max${tempUnitLabel()}</div>
     <div class="dev-hcell" title="Has IR emitter — unlocks display toggle and swing step on the tile">IR</div>
-    <div class="dev-hcell" title="ECO AUTO — in COOL/HEAT, ECO on once the room is 1°C past target (cooler in COOL, warmer in HEAT), off once it's 1°C short; at most one switch per 20 min; never in COOL below 24°C">Eco auto</div>
+    <div class="dev-hcell" title="ECO AUTO — in COOL/HEAT, ECO on once the room is 0.5°C past target (cooler in COOL, warmer in HEAT), off once it's 0.5°C short; at most one switch per 20 min; never in COOL below 24°C">Eco auto</div>
     <div class="dev-hcell" title="Dongle firmware version (⬆ = older than this dashboard's firmware/packages/slwf-base.yaml)">FW</div>
     <div class="dev-hcell"></div>`;
   document.getElementById('ip-list').innerHTML=header+devices.map((d,i)=>`
@@ -2379,7 +2379,7 @@ function renderIPList(){
       </div>
       <div class="dev-cell" style="display:flex;justify-content:center">
         <input type="checkbox" ${d.eco_auto?'checked':''} onchange="toggleEcoAuto(${i})"
-          title="ECO AUTO — in COOL/HEAT, ECO on once the room is 1°C past target (cooler in COOL, warmer in HEAT), off once it's 1°C short; at most one switch per 20 min; never in COOL below 24°C"
+          title="ECO AUTO — in COOL/HEAT, ECO on once the room is 0.5°C past target (cooler in COOL, warmer in HEAT), off once it's 0.5°C short; at most one switch per 20 min; never in COOL below 24°C"
           style="width:16px;height:16px;cursor:pointer">
       </div>
       <div class="dev-cell" style="font-size:10px;font-family:'DM Mono',monospace;text-align:center;white-space:nowrap;overflow:hidden">${fwHtml(d.state,true)}</div>

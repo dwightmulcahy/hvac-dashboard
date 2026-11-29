@@ -541,8 +541,11 @@ def _commands_touch_climate(commands) -> bool:
 
 
 ECO_AUTO_MODES = ("COOL", "HEAT")
-ECO_AUTO_BAND = 1.0                # °C past target before ECO AUTO switches
-ECO_AUTO_MIN_DWELL_SECS = 20 * 60  # min time between ECO AUTO presses
+ECO_AUTO_BAND = 0.5                # °C past target before ECO AUTO switches
+# Min time between ECO AUTO presses. Toggling ECO doesn't wear an inverter
+# (it only caps compressor frequency), but each switch restarts the ramp, so
+# rapid toggling keeps the unit from settling into its low-power cruise.
+ECO_AUTO_MIN_DWELL_SECS = 20 * 60
 
 
 def _eco_auto_wanted(mode: str, indoor: float, target: float) -> bool | None:
