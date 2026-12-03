@@ -411,6 +411,61 @@ test("kiosk: temp units, power-on to last mode, FAN mode, KEEP, ECO", async (t) 
     assert.equal($("#footer-outdoor-icon").style.display, "none");
   });
 
+  await t.test("tapping the outdoor area opens the forecast popup; close/backdrop dismiss", async () => {
+    mockWeather = {
+      temp_c: 27, code: 1, is_day: true, feels_c: 29.4, humidity: 78, wind_kmh: 12.5,
+      fetched_at: new Date().toISOString(),
+      hourly: Array.from({ length: 12 }, (_, i) => ({
+        time: `2026-12-03T${String(8 + i).padStart(2, "0")}:00`, temp_c: 22 + i, code: 61,
+        is_day: true, precip_prob: i === 0 ? 40 : 0,
+      })),
+      daily: Array.from({ length: 7 }, (_, i) => ({
+        time: `2026-12-0${3 + i}`, code: 0, max_c: 31, min_c: 21.5, precip_prob: 80,
+        sunrise: "2026-12-03T05:45", sunset: "2026-12-03T17:22",
+      })),
+    };
+    await window.refreshAll();
+    const pop = $("#weather-pop");
+    assert.ok(!pop.classList.contains("open"));
+    $("#footer-outdoor").click();
+    assert.ok(pop.classList.contains("open"));
+    assert.equal(pop.querySelectorAll('[data-wx="hourly"] .wx-cell').length, 12);
+    const days = pop.querySelectorAll('[data-wx="daily"] .wx-cell');
+    assert.equal(days.length, 7);
+    assert.match(days[0].textContent, /Today/);
+    assert.match(days[0].textContent, /80%/);
+    assert.equal(pop.querySelector('[data-wx="temp"]').textContent, window.fmtTempCompact(27));
+    assert.match(pop.textContent, /78%/);
+    assert.match(pop.textContent, /13 km\/h/);
+    // hour label reads the location-local digits, not a UTC-shifted Date
+    assert.equal(window.wxHour("2026-12-03T08:00"),
+      new Date(2000, 0, 1, 8).toLocaleTimeString(undefined, { hour: "numeric" }));
+    assert.equal(window.wxDay("2026-12-04", 1),
+      new Date(2026, 11, 4).toLocaleDateString(undefined, { weekday: "short" }));
+    // tap inside the card keeps it open
+    pop.querySelector('[data-wx="daily"]').click();
+    assert.ok(pop.classList.contains("open"));
+    pop.querySelector('[data-act="wx-close"]').click();
+    assert.ok(!pop.classList.contains("open"));
+    $("#footer-outdoor").click();
+    pop.click(); // backdrop
+    assert.ok(!pop.classList.contains("open"));
+  });
+
+  await t.test("forecast popup without a location shows setup hint", async () => {
+    mockWeather = null;
+    await window.refreshAll();
+    $("#footer-outdoor").click();
+    assert.match($("#weather-pop").textContent, /Set a location/);
+    window.closeWeatherPopup();
+  });
+
+  await t.test("screensaver closes the forecast popup", async () => {
+    $("#footer-outdoor").click();
+    window.showScreensaver();
+    assert.ok(!$("#weather-pop").classList.contains("open"));
+  });
+
   await t.test("weatherIcon maps WMO codes, day/night", () => {
     const n = (c, d) => window.weatherIcon(c, d)[0];
     assert.equal(n(0, true), "sun");
