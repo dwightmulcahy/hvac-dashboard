@@ -53,6 +53,13 @@ button:active{opacity:0.7}
 .icon{display:inline-flex;flex-shrink:0}
 .footer-tappable{cursor:pointer}
 #away-banner{display:none;background:var(--amber);color:#111;font-size:13px;font-weight:600;text-align:center;padding:8px;cursor:pointer;flex-shrink:0}
+#weather-pop{position:absolute;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.6)}
+#weather-pop.open{display:flex}
+#weather-card{width:760px;height:440px;background:var(--bg2);border:0.5px solid var(--border);border-radius:14px;padding:14px 20px;display:flex;flex-direction:column;gap:12px;color:var(--text);font-variant-numeric:tabular-nums}
+.wx-row{display:grid;gap:4px;text-align:center}
+.wx-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--bg);border-radius:8px;padding:8px 2px}
+.wx-sub{color:var(--text2);font-size:12px}
+.wx-pop{color:var(--cool);font-size:11px;min-height:13px}
 #loading-banner{position:absolute;top:0;left:0;right:0;background:var(--err);color:#fff;font-size:11px;text-align:center;padding:3px;display:none;z-index:10}
 </style>
 </head>
@@ -102,7 +109,7 @@ button:active{opacity:0.7}
     <div id="idle-badge" style="display:none;color:var(--text4);font-size:10px;text-align:center;padding:3px 0"></div>
     <div id="footer-stats"></div>
     <div id="footer-meta">
-      <div id="footer-outdoor"><span id="footer-outdoor-icon" class="icon" style="display:none"></span><span id="footer-outdoor-temp"></span></div>
+      <div id="footer-outdoor" class="footer-tappable" role="button" aria-label="Weather forecast"><span id="footer-outdoor-icon" class="icon" style="display:none"></span><span id="footer-outdoor-temp"></span></div>
       <span id="footer-clock"></span>
       <div style="display:flex;align-items:center;gap:10px">
         <span id="footer-updated" style="color:var(--text2);font-size:12px"></span>
@@ -111,6 +118,8 @@ button:active{opacity:0.7}
       </div>
     </div>
   </div>
+
+  <div id="weather-pop" role="dialog" aria-label="Weather forecast"><div id="weather-card"></div></div>
 
 </div>
 
@@ -148,6 +157,7 @@ const POLL_INTERVAL_MS=12000;
 
 let token=null,currentUser=null;
 let devices=[],settings={},schedules=[],rootInfo={},usageToday={},maintenanceItems=[];
+let weatherLocation='',weatherPopTimer=null;
 let weather=null; // GET /weather → Open-Meteo {temp_c, code, is_day, fetched_at}
 let lastUpdatedAt=null;
 let entered='',failedAttempts=0,lockoutUntil=0,lockoutTimer=null;
@@ -191,6 +201,10 @@ const ICON_PATHS={
   'rain':'<path d="M7 14a4 4 0 0 1-.35-7.98a5.5 5.5 0 0 1 10.6 1.3A3.3 3.3 0 0 1 16.7 14z"/><path d="M8.5 17l-1 3.5M12.5 17l-1 3.5M16.5 17l-1 3.5"/>',
   'snow':'<path d="M7 14a4 4 0 0 1-.35-7.98a5.5 5.5 0 0 1 10.6 1.3A3.3 3.3 0 0 1 16.7 14z"/><path d="M8 17v4M6.3 18l3.4 2M6.3 20l3.4-2M16 17v4M14.3 18l3.4 2M14.3 20l3.4-2"/>',
   'storm':'<path d="M7 14a4 4 0 0 1-.35-7.98a5.5 5.5 0 0 1 10.6 1.3A3.3 3.3 0 0 1 16.7 14z"/><path d="M13 15l-2.5 3.5h3l-2.5 3.5"/>',
+  'x':'<path d="M6 6l12 12M18 6L6 18"/>',
+  'droplet':'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  'wind':'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
+  'sunrise':'<path d="M12 3v5M9 6l3-3l3 3M3 18h18M6.3 14.3l-1-1M17.7 14.3l1-1M7 18a5 5 0 0 1 10 0M4 21h16"/>',
   'wrench':'<path d="M14.7 6.3a4 4 0 0 0-5.4 4.9L4 16.5V20h3.5l5.3-5.3a4 4 0 0 0 4.9-5.4l-2.8 2.8-2-2z"/>'
 };
 function svgIcon(name,size){
@@ -302,6 +316,100 @@ function fmtOutdoorShort(){
   const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
   return fmtTempCompact(avg);
 }
+// ── Weather popup (tap the footer outdoor area) ────────────────
+// Open-Meteo forecast times are local to the configured location
+// ("YYYY-MM-DDTHH:MM", no offset) — read the digits, don't let Date
+// shift them through the kiosk's own timezone.
+function wxHour(t){
+  const h=parseInt(String(t).slice(11,13),10);
+  if(isNaN(h))return'';
+  return new Date(2000,0,1,h).toLocaleTimeString(undefined,{hour:'numeric'});
+}
+function wxClock(t){
+  const h=parseInt(String(t).slice(11,13),10),m=parseInt(String(t).slice(14,16),10);
+  if(isNaN(h)||isNaN(m))return'—';
+  return new Date(2000,0,1,h,m).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+}
+function wxDay(d,i){
+  if(i===0)return'Today';
+  const [y,mo,da]=String(d).split('-').map(Number);
+  if(!y||!mo||!da)return'';
+  return new Date(y,mo-1,da).toLocaleDateString(undefined,{weekday:'short'});
+}
+function fmtWind(kmh){
+  if(kmh==null)return'—';
+  return tempUnit==='F'?`${Math.round(kmh/1.609)} mph`:`${Math.round(kmh)} km/h`;
+}
+function fmtPrecip(p){return p!=null&&p>=10?`${Math.round(p)}%`:'';}
+function weatherPopOpen(){return document.getElementById('weather-pop').classList.contains('open');}
+function armWeatherPopTimer(){
+  clearTimeout(weatherPopTimer);
+  weatherPopTimer=setTimeout(closeWeatherPopup,INFO_IDLE_SECONDS*1000);
+}
+function openWeatherPopup(){
+  renderWeatherPopup();
+  document.getElementById('weather-pop').classList.add('open');
+  armWeatherPopTimer();
+}
+function closeWeatherPopup(){
+  clearTimeout(weatherPopTimer);weatherPopTimer=null;
+  const el=document.getElementById('weather-pop');if(el)el.classList.remove('open');
+}
+function renderWeatherPopup(){
+  const card=document.getElementById('weather-card');
+  const close=`<span data-act="wx-close" class="icon" role="button" aria-label="Close" style="color:var(--text2);cursor:pointer;padding:4px">${svgIcon('x',22)}</span>`;
+  const w=weather;
+  if(!w||w.temp_c==null){
+    card.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:500">Weather</span>${close}</div>
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--text2);font-size:15px;line-height:1.6">No forecast yet.<br>Set a location in the dashboard: Settings → General → LOCATION.</div>`;
+    return;
+  }
+  const wi=weatherIcon(w.code,w.is_day)||['cloud','var(--text2)',''];
+  const fetched=Date.parse(w.fetched_at+(/Z|[+-]\d\d:?\d\d$/.test(w.fetched_at||'')?'':'Z'));
+  const ago=isNaN(fetched)?'':`updated ${fmtAgo(new Date(fetched))}`;
+  const stale=!weatherFresh();
+  const daily=w.daily||[],hourly=w.hourly||[];
+  const today=daily[0]||{};
+  const stat=(icon,label,val)=>`<div style="display:flex;align-items:center;gap:8px"><span class="icon" style="color:var(--text3)">${svgIcon(icon,16)}</span><span class="wx-sub">${label}</span><span style="font-size:14px;white-space:nowrap;margin-left:auto">${val}</span></div>`;
+  const hourCells=hourly.map(h=>{
+    const hi=weatherIcon(h.code,h.is_day)||['cloud','var(--text2)'];
+    return `<div class="wx-cell"><span class="wx-sub">${wxHour(h.time)}</span>${iconSpan(hi[0],22,hi[1])}<span style="font-size:13px">${fmtTempCompact(h.temp_c)}</span><span class="wx-pop">${fmtPrecip(h.precip_prob)}</span></div>`;
+  }).join('');
+  const dayCells=daily.map((d,i)=>{
+    const di=weatherIcon(d.code,true)||['cloud','var(--text2)'];
+    return `<div class="wx-cell"><span class="wx-sub" style="color:var(--text)">${wxDay(d.time,i)}</span>${iconSpan(di[0],26,di[1])}<span style="font-size:13px">${fmtTempCompact(d.max_c)}</span><span class="wx-sub">${fmtTempCompact(d.min_c)}</span><span class="wx-pop">${fmtPrecip(d.precip_prob)}</span></div>`;
+  }).join('');
+  card.innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:16px;font-weight:500">${escHtml(weatherLocation||'Weather')}</span>
+      <div style="display:flex;align-items:center;gap:10px"><span class="wx-sub" style="color:${stale?'var(--warn)':'var(--text3)'}">${ago}</span>${close}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:28px">
+      <div style="display:flex;align-items:center;gap:14px">
+        ${iconSpan(wi[0],64,wi[1])}
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <span data-wx="temp" style="font-size:44px;font-weight:600;line-height:1">${fmtTempCompact(w.temp_c)}</span>
+          <span class="wx-sub" style="font-size:14px">${wi[2]}</span>
+          ${today.max_c!=null?`<span class="wx-sub" style="white-space:nowrap">H ${fmtTempCompact(today.max_c)} · L ${fmtTempCompact(today.min_c)}</span>`:''}
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:auto auto;gap:6px 28px;margin-left:auto">
+        ${stat('sun','Feels like',w.feels_c!=null?fmtTempCompact(w.feels_c):'—')}
+        ${stat('droplet','Humidity',w.humidity!=null?`${Math.round(w.humidity)}%`:'—')}
+        ${stat('wind','Wind',fmtWind(w.wind_kmh))}
+        ${stat('sunrise','Sun',today.sunrise?`${wxClock(today.sunrise)} – ${wxClock(today.sunset)}`:'—')}
+      </div>
+    </div>
+    ${hourCells?`<div data-wx="hourly" class="wx-row" style="grid-template-columns:repeat(${hourly.length},1fr)">${hourCells}</div>`:''}
+    ${dayCells?`<div data-wx="daily" class="wx-row" style="grid-template-columns:repeat(${daily.length},1fr);flex:1">${dayCells}</div>`:''}`;
+}
+document.getElementById('footer-outdoor').addEventListener('click',()=>{touch();openWeatherPopup();});
+document.getElementById('weather-pop').addEventListener('click',e=>{
+  touch();
+  if(e.target.id==='weather-pop'||e.target.closest('[data-act="wx-close"]'))closeWeatherPopup();
+  else armWeatherPopTimer();
+});
+
 function fmtOnTime(m){
   if(!m||m<=0)return'';
   if(m<60)return`${Math.round(m)}m`;
@@ -475,6 +583,7 @@ async function unlock(){
 async function relock(){
   try{await fetchT(`${API}/auth/logout`,{method:'POST',headers:authHeaders()});}catch(e){}
   token=null;currentUser=null;openDeviceHost=null;
+  closeWeatherPopup();
   stopPolling();
   clearIdleTimer();clearMainIdleTimer();
   clearInterval(saverMoveTimer);saverMoveTimer=null;
@@ -508,6 +617,7 @@ function moveSaverContent(){
   el.style.top=Math.floor(Math.random()*maxTop)+'px';
 }
 function showScreensaver(){
+  closeWeatherPopup();
   clearIdleTimer();clearMainIdleTimer();stopPolling();
   const online=devices.filter(d=>!d._stale).length;
   document.getElementById('saver-sub').textContent=`outdoor ${fmtOutdoorShort()} · ${online}/${devices.length} online`;
@@ -652,7 +762,7 @@ async function _refreshAllImpl(){
     }catch(e){}
     try{
       const wr=await fetchT(`${API}/weather`,{headers:authHeaders()});
-      if(wr.ok)weather=(await wr.json()).weather||null;
+      if(wr.ok){const wj=await wr.json();weather=wj.weather||null;weatherLocation=wj.location_name||'';}
     }catch(e){}
     consecutiveFailures=0;
     lastUpdatedAt=new Date();
@@ -676,6 +786,7 @@ function renderAll(){
   renderMaintenanceBtn();
   renderFooter();
   if(currentSub==='detail'&&openDeviceHost)renderDetail(openDeviceHost);
+  if(weatherPopOpen())renderWeatherPopup();
   if(currentSub==='schedules')renderSchedulesView();
   if(currentSub==='devices')renderDevicesView();
   if(currentSub==='maintenance')renderMaintenanceView();

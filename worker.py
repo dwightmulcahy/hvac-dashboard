@@ -379,9 +379,29 @@ def _weather_location() -> tuple[float, float] | None:
     return lat, lon
 
 
+WEATHER_HOURLY_COUNT = 12
+WEATHER_DAILY_COUNT = 7
+
+
+def _weather_series(block: dict | None, keys: dict[str, str], conv: dict) -> list[dict]:
+    """Open-Meteo column arrays → list of row dicts (missing block/column → [] / None)."""
+    if not block or not block.get("time"):
+        return []
+    rows = []
+    for i, t in enumerate(block["time"]):
+        row = {"time": t}
+        for out, src in keys.items():
+            col = block.get(src) or []
+            v = col[i] if i < len(col) else None
+            row[out] = conv[out](v) if v is not None and out in conv else v
+        rows.append(row)
+    return rows
+
+
 async def _fetch_weather() -> dict | None:
-    """Current temp + WMO weather code for the configured location → _state["weather"].
-    No location → clears it. Failure keeps the last good reading."""
+    """Current conditions + hourly/daily forecast for the configured location →
+    _state["weather"]. No location → clears it. Failure keeps the last good reading.
+    Forecast times are local to the location (timezone=auto)."""
     global _weather_last_fetch
     _weather_last_fetch = time.monotonic()
     loc = _weather_location()
@@ -389,16 +409,50 @@ async def _fetch_weather() -> dict | None:
         _state["weather"] = None
         return None
     lat, lon = loc
-    params = {"latitude": lat, "longitude": lon, "current": "temperature_2m,weather_code,is_day"}
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "current": "temperature_2m,weather_code,is_day,apparent_temperature,"
+        "relative_humidity_2m,wind_speed_10m",
+        "hourly": "temperature_2m,weather_code,is_day,precipitation_probability",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
+        "precipitation_probability_max,sunrise,sunset",
+        "timezone": "auto",
+        "forecast_days": WEATHER_DAILY_COUNT,
+    }
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             r = await client.get(WEATHER_URL, params=params)
         r.raise_for_status()
-        cur = r.json()["current"]
+        data = r.json()
+        cur = data["current"]
+        f = float
+        hourly = _weather_series(
+            data.get("hourly"),
+            {"temp_c": "temperature_2m", "code": "weather_code", "is_day": "is_day",
+             "precip_prob": "precipitation_probability"},
+            {"temp_c": f, "code": int, "is_day": bool, "precip_prob": int},
+        )
+        # current.time is local "YYYY-MM-DDTHH:MM"; keep the hours from this one on
+        now_hour = str(cur.get("time") or "")[:13]
+        if now_hour:
+            hourly = [h for h in hourly if str(h["time"])[:13] >= now_hour]
+        daily = _weather_series(
+            data.get("daily"),
+            {"code": "weather_code", "max_c": "temperature_2m_max", "min_c": "temperature_2m_min",
+             "precip_prob": "precipitation_probability_max", "sunrise": "sunrise", "sunset": "sunset"},
+            {"code": int, "max_c": f, "min_c": f, "precip_prob": int},
+        )
+        opt = lambda k: f(cur[k]) if cur.get(k) is not None else None  # noqa: E731
         w = {
             "temp_c": float(cur["temperature_2m"]),
             "code": int(cur["weather_code"]),
             "is_day": bool(cur.get("is_day", 1)),
+            "feels_c": opt("apparent_temperature"),
+            "humidity": opt("relative_humidity_2m"),
+            "wind_kmh": opt("wind_speed_10m"),
+            "hourly": hourly[:WEATHER_HOURLY_COUNT],
+            "daily": daily[:WEATHER_DAILY_COUNT],
             "lat": lat,
             "lon": lon,
             "fetched_at": _utcnow().isoformat(),
