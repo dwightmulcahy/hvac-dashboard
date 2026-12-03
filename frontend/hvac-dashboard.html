@@ -139,7 +139,7 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
     <div>
       <h1>HVAC Dashboard</h1>
     </div>
-    <span id="api-status" role="button" tabindex="0" onclick="openBuildInfo()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBuildInfo()}" style="font-size:11px;font-family:'DM Mono',monospace;padding:3px 8px;border-radius:6px;background:var(--bg3);color:var(--text3);white-space:nowrap;cursor:pointer">⬤ API</span>
+    <span id="api-status" role="button" tabindex="0" data-whats-new title="What's new" style="font-size:11px;font-family:'DM Mono',monospace;padding:3px 8px;border-radius:6px;background:var(--bg3);color:var(--text3);white-space:nowrap;cursor:pointer">⬤ API</span>
     <span id="role-badge" style="display:none;font-size:10px;font-family:'DM Mono',monospace;padding:2px 7px;border-radius:5px;background:var(--bg3);color:var(--text3);white-space:nowrap"></span>
   </div>
   <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
@@ -159,13 +159,13 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
         <div class="menu-item" id="menu-logout" onclick="doLogout()">Sign out</div>
         <div class="menu-divider"></div>
         <div class="menu-item" onclick="document.getElementById('about-modal').style.display='flex';closeMenu()">ℹ About</div>
-        <div class="menu-item" data-whats-new role="button" tabindex="0" hidden onclick="closeMenu()">✨ What's new</div>
+        <div class="menu-item" id="menu-build-info" onclick="openBuildInfo();closeMenu()">🛠 Build info</div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Build info modal (opened from the API version badge) -->
+<!-- Build info modal (opened from the ··· menu; the API version badge opens What's new) -->
 <div id="build-modal" onclick="if(event.target===this)closeBuildInfo()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:200;align-items:center;justify-content:center">
   <div role="dialog" aria-modal="true" aria-labelledby="build-modal-title" style="background:var(--bg2);border:1px solid var(--border2);border-radius:var(--rl);padding:24px;width:420px;max-width:95vw">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
@@ -4111,12 +4111,12 @@ function setApiStatus(ok, version){
     el.style.background='var(--fan-bg)';
     el.style.color='var(--ok)';
     el.textContent=`⬤ API ${version||''}`;
-    el.title='API connected — click for build info';
+    el.title="API connected — click for what's new";
   }else{
     el.style.background='rgba(239,68,68,.15)';
     el.style.color='var(--err)';
     el.textContent='⬤ API offline';
-    el.title='API unreachable — schedules and automation are not running. Click for build info';
+    el.title="API unreachable — schedules and automation are not running. Click for what's new";
   }
 }
 
