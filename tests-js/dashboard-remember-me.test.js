@@ -26,6 +26,30 @@ const { JSDOM } = require("jsdom");
 const html = fs.readFileSync(path.join(__dirname, "..", "frontend", "hvac-dashboard.html"), "utf8");
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Poll instead of a fixed sleep: on a slow CI runner the dashboard's boot
+// sequence can take longer than 150ms, which made the first test flaky.
+// Returns either way; the test's own assertions report a timeout.
+async function waitFor(cond, timeout = 3000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    try {
+      if (cond()) return;
+    } catch {
+      // DOM not ready yet
+    }
+    await wait(10);
+  }
+}
+
+// Every window boot() opens is closed after each test, even when an
+// assertion throws before the test's own window.close() — a leaked jsdom
+// window keeps the dashboard's timers alive and the file never exits
+// (seen in CI as a hang until --test-timeout).
+const openWindows = new Set();
+test.afterEach(() => {
+  for (const w of openWindows) w.close();
+  openWindows.clear();
+});
 
 // meStatus: what /auth/me returns on boot (401 = no valid session, the
 // normal case for a fresh page load with no/expired sessionStorage
@@ -151,6 +175,7 @@ function boot({ meStatus = 401, validRememberToken = null, presetLocalStorage = 
       }
     },
   });
+  openWindows.add(dom.window);
   return { dom, window: dom.window, calls, currentRememberToken: () => currentRememberToken };
 }
 
@@ -159,7 +184,7 @@ const click = (el, window) => el.dispatchEvent(new window.Event("click", { bubbl
 
 test("fresh visit, no remember token — shows the login form, no silent-login attempted", async () => {
   const { window, calls } = boot({ meStatus: 401 });
-  await wait(150);
+  await waitFor(() => $(window, "#login-modal").style.display === "flex");
 
   assert.equal($(window, "#login-modal").style.display, "flex");
   assert.equal(calls.loginRemember.length, 0);
@@ -173,7 +198,8 @@ test("fresh visit with a valid stored remember-token — silently logs in, no lo
     validRememberToken: "my-valid-remember-token",
     presetLocalStorage: { hvac_remember_token: "my-valid-remember-token" },
   });
-  await wait(200);
+  await waitFor(() => window.localStorage.getItem("hvac_remember_token") !== "my-valid-remember-token");
+  await wait(50);
 
   assert.equal(calls.loginRemember.length, 1);
   assert.equal(calls.loginRemember[0].remember_token, "my-valid-remember-token");
@@ -188,7 +214,7 @@ test("silent login rotates the stored token and updates localStorage", async () 
     validRememberToken: "old-token",
     presetLocalStorage: { hvac_remember_token: "old-token" },
   });
-  await wait(200);
+  await waitFor(() => window.localStorage.getItem("hvac_remember_token") === "rotated-old-token");
 
   assert.equal(window.localStorage.getItem("hvac_remember_token"), "rotated-old-token");
 
@@ -201,7 +227,9 @@ test("expired/invalid stored remember-token — falls back to the login form and
     validRememberToken: "the-real-token",
     presetLocalStorage: { hvac_remember_token: "a-stale-or-forged-token" },
   });
-  await wait(200);
+  await waitFor(
+    () => $(window, "#login-modal").style.display === "flex" && window.localStorage.getItem("hvac_remember_token") === null,
+  );
 
   assert.equal(calls.loginRemember.length, 1);
   assert.equal($(window, "#login-modal").style.display, "flex");
@@ -212,13 +240,14 @@ test("expired/invalid stored remember-token — falls back to the login form and
 
 test("logging in without checking Remember me never mints a remember-token", async () => {
   const { window, calls } = boot({ meStatus: 401 });
-  await wait(150);
+  await waitFor(() => $(window, "#login-modal").style.display === "flex");
 
   $(window, "#login-user").value = "admin";
   $(window, "#login-pw").value = "admin";
   $(window, "#login-remember").checked = false;
   click($(window, '#login-modal button[onclick="doLogin()"]'), window);
-  await wait(150);
+  await waitFor(() => calls.login.length === 1);
+  await wait(100); // give a (wrong) remember-token call time to show up
 
   assert.equal(calls.login.length, 1);
   assert.equal(calls.remember.length, 0);
@@ -229,13 +258,13 @@ test("logging in without checking Remember me never mints a remember-token", asy
 
 test("logging in with Remember me checked mints and stores a remember-token", async () => {
   const { window, calls } = boot({ meStatus: 401 });
-  await wait(150);
+  await waitFor(() => $(window, "#login-modal").style.display === "flex");
 
   $(window, "#login-user").value = "admin";
   $(window, "#login-pw").value = "admin";
   $(window, "#login-remember").checked = true;
   click($(window, '#login-modal button[onclick="doLogin()"]'), window);
-  await wait(150);
+  await waitFor(() => window.localStorage.getItem("hvac_remember_token") === "new-remember-token");
 
   assert.equal(calls.login.length, 1);
   assert.equal(calls.remember.length, 1);
