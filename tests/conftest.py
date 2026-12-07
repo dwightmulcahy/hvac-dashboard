@@ -81,6 +81,7 @@ def worker_module(temp_data_file):
     # real firmware needs ~6s between a temp command and its verify re-poll;
     # tests mock the device, so don't spend that time for real
     worker_mod.VERIFY_DELAY_SECS = 0
+    worker_mod._release_last_check = float("inf")  # no GitHub calls from the worker loop in tests
     yield worker_mod
     for mod in ("worker", "maintenance_logic", "notify", "state"):
         if mod in sys.modules:
@@ -156,6 +157,7 @@ def api_module(temp_data_file, monkeypatch):
             del sys.modules[mod]
     import api as api_mod
     sys.modules["worker"].VERIFY_DELAY_SECS = 0  # see worker_module
+    sys.modules["worker"]._release_last_check = float("inf")  # see worker_module
     yield api_mod
     for mod in router_modules + core_modules:
         if mod in sys.modules:

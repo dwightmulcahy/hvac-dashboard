@@ -212,15 +212,30 @@ async def _fetch_state(host: str) -> dict | None:
 FIRMWARE_YAML = Path(__file__).resolve().parent / "firmware" / "packages" / "slwf-base.yaml"
 
 
-def _read_yaml_firmware_version(path: Path = FIRMWARE_YAML) -> str | None:
-    try:
-        m = re.search(r'^\s+version:\s*"([^"]+)"', path.read_text(), re.M)
-    except OSError:
-        return None
+def _parse_yaml_firmware_version(text: str) -> str | None:
+    m = re.search(r'^\s+version:\s*"([^"]+)"', text or "", re.M)
     return m.group(1) if m else None
 
 
+def _read_yaml_firmware_version(path: Path = FIRMWARE_YAML) -> str | None:
+    try:
+        return _parse_yaml_firmware_version(path.read_text())
+    except OSError:
+        return None
+
+
 YAML_FIRMWARE_VERSION = _read_yaml_firmware_version()
+
+# Newest firmware in the latest GitHub release (that tag's slwf-base.yaml), so
+# dongles show "update available" even before this dashboard is upgraded.
+# Checked every RELEASE_CHECK_INTERVAL_SECS; failure keeps the last value.
+RELEASE_REPO = "dwightmulcahy/hvac-dashboard"
+RELEASE_API_URL = f"https://api.github.com/repos/{RELEASE_REPO}/releases/latest"
+RELEASE_YAML_URL = f"https://raw.githubusercontent.com/{RELEASE_REPO}/{{tag}}/firmware/packages/slwf-base.yaml"
+RELEASE_CHECK_INTERVAL_SECS = 6 * 3600
+_release_firmware: dict | None = None      # {"version", "tag"}
+_release_last_check: float | None = None   # monotonic; None → check on the next loop
+
 FIRMWARE_PATHS = [
     "text_sensor/Air%20Conditioner%20Firmware",
     "text_sensor/air_conditioner_firmware",
@@ -275,9 +290,11 @@ def _parse_esphome_version(raw) -> dict:
 
 
 def _latest_firmware(also: str | None = None) -> str | None:
-    """Newest of the repo YAML's version and every version a dongle reports
-    (`also` = the version being evaluated, not yet in device_state)."""
-    versions = [YAML_FIRMWARE_VERSION, also] + [
+    """Newest of the image's YAML version, the latest GitHub release's YAML
+    version and every version a dongle reports (`also` = the version being
+    evaluated, not yet in device_state)."""
+    release = _release_firmware.get("version") if _release_firmware else None
+    versions = [YAML_FIRMWARE_VERSION, release, also] + [
         ds.get("firmware_version") for ds in _state["device_state"].values()]
     versions = [v for v in versions if v]
     return max(versions, key=_parse_version) if versions else None
@@ -486,6 +503,40 @@ async def _fetch_weather() -> dict | None:
         return None
     _state["weather"] = w
     return w
+
+
+async def _check_release_firmware() -> dict | None:
+    """Latest release tag → its slwf-base.yaml version → _release_firmware.
+    Logs once when it's newer than this image's firmware."""
+    global _release_firmware, _release_last_check
+    _release_last_check = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
+            r = await client.get(RELEASE_API_URL, headers={"Accept": "application/vnd.github+json"})
+            r.raise_for_status()
+            tag = r.json().get("tag_name")
+            if not tag:
+                return _release_firmware
+            r = await client.get(RELEASE_YAML_URL.format(tag=tag))
+            r.raise_for_status()
+            version = _parse_yaml_firmware_version(r.text)
+    except Exception as e:
+        log.debug(f"release firmware check failed: {e}")
+        return _release_firmware
+    if not version:
+        return _release_firmware
+    prev = _release_firmware.get("version") if _release_firmware else None
+    _release_firmware = {"version": version, "tag": tag}
+    if version != prev and (YAML_FIRMWARE_VERSION is None
+                            or _parse_version(version) > _parse_version(YAML_FIRMWARE_VERSION)):
+        _add_log(f"⬆ Dongle firmware {version} available in release {tag} "
+                 f"(this dashboard ships {YAML_FIRMWARE_VERSION or 'none'})", "info")
+    return _release_firmware
+
+
+async def _maybe_check_release_firmware():
+    if _release_last_check is None or time.monotonic() - _release_last_check >= RELEASE_CHECK_INTERVAL_SECS:
+        await _check_release_firmware()
 
 
 async def _maybe_fetch_weather():
@@ -1766,6 +1817,7 @@ async def _background_worker():
                 await asyncio.sleep(0.5)  # jitter between devices
 
             await _maybe_fetch_weather()
+            await _maybe_check_release_firmware()
 
             # Check schedules (once per minute)
             hhmm = datetime.datetime.now().strftime("%H:%M")
