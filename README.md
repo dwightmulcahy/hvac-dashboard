@@ -247,27 +247,28 @@ manually.
 
 ## Firmware
 
-`firmware/` contains fixed ESPHome YAML for the SMLIGHT SLWF-01pro:
+Current firmware is the base package `firmware/packages/slwf-base.yaml`, included by a per-device file (`firmware/ac-guest-living-room.yaml`). It uses a generic name plus `name_add_mac_suffix`, so the same file flashes every dongle.
 
-- `slwf01pro24-fixed.yaml` — v2.4 (recommended)
-- `slwf-01pro-v21-fixed.yaml` — v2.1
+- Version: `esphome.project.version` in `slwf-base.yaml`, reported via `text_sensor/air_conditioner_firmware`. The dashboard's FW column flags older dongles (`⬆`) and dongles without the sensor (`legacy`) against the newest of: the image's `slwf-base.yaml`, the latest GitHub release's, and any dongle's.
+- WiFi recovery: reboots after 15 min without WiFi; the fallback hotspot `Air Conditioner Fallback` (password `slwf01pro`, portal `http://192.168.4.1`) starts after 5 min.
+- No `api:` block (no Home Assistant); the dashboard uses the ESPHome `web_server` REST API.
 
-Both fixes applied:
-- `api: reboot_timeout: 0s` — prevents 15-min reboot when no Home Assistant connected
-- `web_server: cors_allowed_origins: ["*"]` — allows dashboard commands
-
-Flash via OTA:
+Flash (OTA while the dongle is online, or `--device /dev/ttyUSB0` over USB-C):
 ```bash
 pip install esphome
-esphome run firmware/slwf01pro24-fixed.yaml
+esphome run firmware/ac-guest-living-room.yaml
 ```
 
-`secrets.yaml` required alongside:
+`firmware/secrets.yaml` required alongside (not committed):
 ```yaml
 wifi_ssid: "YourWiFi"
 wifi_password: "YourPassword"
-air_conditioner_ota_password: "your-ota-password"
+ota_password: "your-ota-password"
 ```
+
+No `.bin` is published: the repo is public and the build embeds these secrets.
+
+The other `firmware/*.yaml` (`slwf01pro24*.yaml`, `slwf-01pro-v21-fixed.yaml`) are legacy configs without the firmware sensor; don't flash them.
 
 ---
 
