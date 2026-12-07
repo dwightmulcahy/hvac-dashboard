@@ -127,6 +127,8 @@ COPY frontend/whats-new.js frontend/changelog.jso[n] /var/www/html/
 # doesn't recurse into) ships automatically.
 COPY *.py /app/
 COPY routers/ /app/routers/
+# worker.py reads esphome.project.version from it (newest firmware available)
+COPY firmware/packages/slwf-base.yaml /app/firmware/packages/slwf-base.yaml
 
 # Inject build version into dashboard and kiosk
 RUN sed -i "s/DASHBOARD_VERSION_PLACEHOLDER/${APP_VERSION}/g" /var/www/html/index.html /var/www/html/kiosk.html

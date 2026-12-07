@@ -19,6 +19,7 @@ import logging
 import re
 import time
 from collections import deque
+from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
@@ -203,10 +204,23 @@ async def _fetch_state(host: str) -> dict | None:
             await asyncio.sleep(RETRY_DELAY_SECS)
     return None
 
-# Version of firmware/packages/slwf-base.yaml (esphome.project.version).
-# Dongles reporting an older version (or no air_conditioner_firmware sensor)
-# are flagged outdated. Kept in sync with the YAML by tests/test_worker_firmware.py.
-LATEST_FIRMWARE_VERSION = "1.1.2"
+# Newest firmware available: esphome.project.version of the repo's
+# firmware/packages/slwf-base.yaml (copied into the image), read at import.
+# _latest_firmware() also takes the newest version any dongle reports, so a
+# dongle flashed ahead of this image isn't flagged. Dongles reporting an older
+# version (or no air_conditioner_firmware sensor) are flagged outdated.
+FIRMWARE_YAML = Path(__file__).resolve().parent / "firmware" / "packages" / "slwf-base.yaml"
+
+
+def _read_yaml_firmware_version(path: Path = FIRMWARE_YAML) -> str | None:
+    try:
+        m = re.search(r'^\s+version:\s*"([^"]+)"', path.read_text(), re.M)
+    except OSError:
+        return None
+    return m.group(1) if m else None
+
+
+YAML_FIRMWARE_VERSION = _read_yaml_firmware_version()
 FIRMWARE_PATHS = [
     "text_sensor/Air%20Conditioner%20Firmware",
     "text_sensor/air_conditioner_firmware",
@@ -260,13 +274,23 @@ def _parse_esphome_version(raw) -> dict:
     return out
 
 
+def _latest_firmware(also: str | None = None) -> str | None:
+    """Newest of the repo YAML's version and every version a dongle reports
+    (`also` = the version being evaluated, not yet in device_state)."""
+    versions = [YAML_FIRMWARE_VERSION, also] + [
+        ds.get("firmware_version") for ds in _state["device_state"].values()]
+    versions = [v for v in versions if v]
+    return max(versions, key=_parse_version) if versions else None
+
+
 def _firmware_status(fw: dict | None) -> dict:
     version = fw.get("version") if fw else None
-    outdated = version is None or _parse_version(version) < _parse_version(LATEST_FIRMWARE_VERSION)
+    latest = _latest_firmware(version)
+    outdated = version is None or _parse_version(version) < _parse_version(latest)
     return {
         "firmware_name": fw.get("name") if fw else None,
         "firmware_version": version,
-        "firmware_latest": LATEST_FIRMWARE_VERSION,
+        "firmware_latest": latest,
         "firmware_outdated": outdated,
     }
 
