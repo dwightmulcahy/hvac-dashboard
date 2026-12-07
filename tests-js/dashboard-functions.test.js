@@ -631,3 +631,13 @@ test("estCostMonth is exactly 30x estCostDay", () => {
   const month = fns.estCostMonth(1000);
   assert.ok(Math.abs(month - day * 30) < 1e-9);
 });
+
+test("testAllStatusText shows the slwf-base firmware version", () => {
+  assert.equal(fns.testAllStatusText(1036, { firmware_version: "1.1.2", esphome_version: "2026.7.0 x" }), "✓ 1036ms · fw 1.1.2");
+});
+
+test("testAllStatusText flags legacy and outdated firmware", () => {
+  assert.equal(fns.testAllStatusText(5, { esphome_version: "2026.7.0" }), "✓ 5ms · fw legacy");
+  assert.equal(fns.testAllStatusText(5, { firmware_version: "1.1.1", firmware_outdated: true }), "✓ 5ms · fw 1.1.1 ⬆");
+  assert.equal(fns.testAllStatusText(5, undefined), "✓ 5ms · fw legacy");
+});

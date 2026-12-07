@@ -102,6 +102,7 @@ const REGIONS = [
   "fmt-ago",
   "select-temp-unit",
   "build-info",
+  "test-all-status",
 ];
 
 /**
