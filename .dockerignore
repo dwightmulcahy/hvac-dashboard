@@ -11,4 +11,5 @@
 !frontend/changelog.json
 !*.py
 !routers/
+!firmware/packages/slwf-base.yaml
 routers/__pycache__/

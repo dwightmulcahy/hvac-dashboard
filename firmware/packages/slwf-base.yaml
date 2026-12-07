@@ -13,9 +13,9 @@ esphome:
   name_add_mac_suffix: true
   project:
     name: "SMLIGHT.SLWF-01Pro-Pro"
-    # Bump on every firmware change and update worker.LATEST_FIRMWARE_VERSION
-    # to match (tests/test_worker_firmware.py enforces it). The dashboard flags
-    # dongles reporting an older version and skips probing newer entities.
+    # Bump on every firmware change. The backend reads this value at startup
+    # (worker.YAML_FIRMWARE_VERSION; the file is copied into the Docker image)
+    # and flags dongles reporting an older version.
     version: "1.1.2"
 
   platformio_options:

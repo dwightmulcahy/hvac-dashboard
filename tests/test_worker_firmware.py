@@ -11,12 +11,36 @@ import pytest
 import worker
 
 
-def test_latest_firmware_version_matches_yaml(worker_module):
-    """Bumping firmware/packages/slwf-base.yaml without the backend constant
-    (or vice versa) would mis-flag every dongle."""
+def test_yaml_firmware_version_read_from_base_package(worker_module):
     yaml = Path("firmware/packages/slwf-base.yaml").read_text()
     version = re.search(r'^\s+version:\s*"([^"]+)"', yaml, re.M).group(1)
-    assert worker_module.LATEST_FIRMWARE_VERSION == version
+    assert worker_module.YAML_FIRMWARE_VERSION == version
+
+
+def test_yaml_firmware_version_missing_file(worker_module, tmp_path):
+    assert worker_module._read_yaml_firmware_version(tmp_path / "nope.yaml") is None
+
+
+def test_dockerfile_ships_base_package():
+    """worker reads the version from the YAML at runtime — it must be in the image."""
+    assert "COPY firmware/packages/slwf-base.yaml /app/firmware/packages/slwf-base.yaml" in Path("Dockerfile").read_text()
+    assert "!firmware/packages/slwf-base.yaml" in Path(".dockerignore").read_text().splitlines()
+
+
+@pytest.mark.parametrize("yaml_v,fleet,version,latest,outdated", [
+    ("1.1.2", ["1.1.1"], "1.1.1", "1.1.2", True),     # repo ahead of every dongle
+    ("1.1.2", ["1.1.2"], "1.1.2", "1.1.2", False),
+    ("1.1.2", ["1.2.0"], "1.1.2", "1.2.0", True),     # a dongle flashed ahead of the image
+    ("1.1.2", [], "1.3.0", "1.3.0", False),           # evaluated dongle itself is newest
+    (None, ["1.1.1", "1.1.0"], "1.1.0", "1.1.1", True),  # YAML missing → fleet max
+    (None, [], "1.1.0", "1.1.0", False),
+    ("1.1.2", ["1.1.2"], None, "1.1.2", True),        # legacy (no sensor)
+])
+def test_latest_is_max_of_yaml_and_fleet(worker_module, mocker, yaml_v, fleet, version, latest, outdated):
+    mocker.patch.object(worker_module, "YAML_FIRMWARE_VERSION", yaml_v)
+    worker_module._state["device_state"] = {f"h{i}": {"firmware_version": v} for i, v in enumerate(fleet)}
+    st = worker_module._firmware_status({"name": "X", "version": version} if version else None)
+    assert st["firmware_latest"] == latest and st["firmware_outdated"] is outdated
 
 
 def test_wifi_recovers_without_power_cycle():
@@ -41,12 +65,12 @@ def test_parse_firmware(worker_module, raw, expected):
     assert worker_module._parse_firmware(raw) == expected
 
 
-@pytest.mark.parametrize("version,outdated", [("1.0.0", True), ("1.1.0", True), (worker.LATEST_FIRMWARE_VERSION, False), ("1.10.0", False), (None, True)])
+@pytest.mark.parametrize("version,outdated", [("1.0.0", True), ("1.1.0", True), (worker.YAML_FIRMWARE_VERSION, False), ("1.10.0", False), (None, True)])
 def test_firmware_status_outdated(worker_module, version, outdated):
     fw = {"name": "X", "version": version} if version else None
     st = worker_module._firmware_status(fw)
     assert st["firmware_outdated"] is outdated
-    assert st["firmware_latest"] == worker_module.LATEST_FIRMWARE_VERSION
+    assert st["firmware_latest"] == max(worker_module.YAML_FIRMWARE_VERSION, version or "", key=worker_module._parse_version)
 
 
 @pytest.mark.asyncio
