@@ -2131,6 +2131,16 @@ function toggleTileMenu(i,ev){
   if(m.style.display==='block')setTimeout(()=>document.addEventListener('click',()=>closeTileMenus(),{once:true}),0);
 }
 
+// ── TESTABLE:test-all-status:start ──
+// Test-all result line: latency + dongle firmware (slwf-base version from the
+// air_conditioner_firmware sensor, not the ESPHome version), ⬆ when outdated.
+function testAllStatusText(ms,state){
+  const s=state||{};
+  const fw=s.firmware_version||'legacy';
+  return '✓ '+ms+'ms · fw '+fw+(s.firmware_outdated?' ⬆':'');
+}
+// ── TESTABLE:test-all-status:end ──
+
 async function testAllDevices(){
   const resultsEl=document.getElementById('test-all-results');
   if(!resultsEl)return;
@@ -2156,6 +2166,10 @@ async function testAllDevices(){
     const name=document.createElement('span');
     name.style.cssText='flex:1;min-width:0';
     name.textContent=d.name;
+    const ip=document.createElement('span');
+    ip.style.cssText='color:var(--text3);font-family:"DM Mono",monospace;font-size:11px;margin-left:8px';
+    ip.textContent=d.host;
+    name.appendChild(ip);
     const status=document.createElement('span');
     status.style.cssText='color:var(--text3);font-family:"DM Mono",monospace;font-size:11px';
     status.textContent='⏳ testing…';
@@ -2174,7 +2188,7 @@ async function testAllDevices(){
       const ms=Date.now()-start;
       if(r.ok){
         const data=await r.json();
-        return {i,ok:!data.stale,ms,fw:data.firmware_version};
+        return {i,ok:!data.stale,ms,state:data.state};
       }
       return {i,ok:false,ms,error:'HTTP '+r.status};
     }catch(e){
@@ -2185,13 +2199,15 @@ async function testAllDevices(){
   let okCount=0,failCount=0;
   results.forEach(function(result){
     if(result.status!=='fulfilled')return;
-    const {i,ok,ms,fw,error}=result.value;
+    const {i,ok,ms,state,error}=result.value;
     const status=rows[i];
     if(!status)return;
     if(ok){
       okCount++;
       status.style.color='var(--ok)';
-      status.textContent='✓ '+ms+'ms'+(fw?' · fw '+fw:'');
+      status.textContent=testAllStatusText(ms,state);
+      const f=fwInfo(state);
+      if(f)status.title=f.title;
     }else{
       failCount++;
       status.style.color='var(--err)';
