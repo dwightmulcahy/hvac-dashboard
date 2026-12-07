@@ -102,5 +102,10 @@ jobs:
 #      - name: Check JS test file formatting (prettier)
 #        run: npm run format:js:check
 
+      # Intermittently hung for 10–50 min in CI (finishes in ~17s locally).
+      # --test-timeout (package.json) fails the stuck test by name instead of
+      # hanging; timeout-minutes bounds the step. (--test-force-exit was
+      # rejected: it cut off async tests — 232 of 254 ran.)
       - name: Run JS unit tests (dashboard + kiosk)
-        run: node --test tests-js/*.test.js
+        timeout-minutes: 10
+        run: npm run test:js
