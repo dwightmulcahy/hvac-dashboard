@@ -19,6 +19,18 @@ def test_latest_firmware_version_matches_yaml(worker_module):
     assert worker_module.LATEST_FIRMWARE_VERSION == version
 
 
+def test_wifi_recovers_without_power_cycle():
+    """Regression: wifi reboot_timeout 0s left dongles stuck in the fallback AP
+    after a power outage (router back after the dongle) until power-cycled."""
+    import re
+
+    yaml = Path("firmware/packages/slwf-base.yaml").read_text()
+    wifi = yaml.split("\nwifi:\n", 1)[1].split("\n\n", 1)[0]
+    m = re.search(r"^  reboot_timeout: (\S+)", wifi, re.M)
+    assert m and m.group(1) not in ("0s", "0min", "0"), "wifi reboot_timeout must be non-zero"
+    assert re.search(r"^    ap_timeout: \S+", wifi, re.M), "fallback AP should wait for the router"
+
+
 @pytest.mark.parametrize("raw,expected", [
     ("SMLIGHT.SLWF-01Pro-Pro 1.1.0", {"name": "SMLIGHT.SLWF-01Pro-Pro", "version": "1.1.0"}),
     ("  SMLIGHT.SLWF-01Pro-Pro 1.2.0-beta ", {"name": "SMLIGHT.SLWF-01Pro-Pro", "version": "1.2.0-beta"}),
@@ -43,13 +55,13 @@ async def test_poll_sets_firmware_fields_and_build_date(worker_module, mocker):
     worker_module._state["devices"] = [device]
     mocker.patch.object(worker_module, "_fetch_state", AsyncMock(return_value={"mode": "COOL"}))
     mocker.patch.object(worker_module, "_fetch_sensors", AsyncMock(return_value={
-        "firmware": {"state": "SMLIGHT.SLWF-01Pro-Pro 1.1.1"},
+        "firmware": {"state": "SMLIGHT.SLWF-01Pro-Pro 1.1.2"},
         "esphome_version": {"state": "2026.6.5 Sep 26 2026, 16:34:31"},
     }))
     await worker_module._poll_device(device)
     ds = worker_module._state["device_state"]["ac1.local"]
     assert ds["firmware_name"] == "SMLIGHT.SLWF-01Pro-Pro"
-    assert ds["firmware_version"] == "1.1.1"
+    assert ds["firmware_version"] == "1.1.2"
     assert ds["firmware_outdated"] is False
     assert ds["firmware_built"] == "Sep 26 2026, 16:34:31"
     assert ds["firmware_built_date"] == "2026-09-26"

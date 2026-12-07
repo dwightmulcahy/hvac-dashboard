@@ -22,7 +22,7 @@ def _dongle(mocker, *, dead=False, fail_after=None):
         "sensor/air_conditioner_outdoor_temperature": {"value": 30},
         "sensor/air_conditioner_power_usage": {"value": 500},
         "text_sensor/air_conditioner_eco_status": {"state": "ON"},
-        "text_sensor/air_conditioner_firmware": {"state": "SMLIGHT.SLWF-01Pro-Pro 1.1.1"},
+        "text_sensor/air_conditioner_firmware": {"state": "SMLIGHT.SLWF-01Pro-Pro 1.1.2"},
         "sensor/air_conditioner_uptime_days": {"value": 1.5},
         "switch/air_conditioner_beeper": {"value": False},
         "sensor/air_conditioner_wi-fi_signal": {"value": -55},
@@ -151,7 +151,7 @@ async def test_diagnostics_read_on_first_poll_then_carried_forward(worker_module
     d = _device(worker_module)
     await worker_module._poll_device(d)
     ds1 = dict(worker_module._state["device_state"]["ac1.local"])
-    assert ds1["wifi_signal"] == -55 and ds1["firmware_version"] == "1.1.1"
+    assert ds1["wifi_signal"] == -55 and ds1["firmware_version"] == "1.1.2"
     calls.clear()
 
     await worker_module._poll_device(d)
