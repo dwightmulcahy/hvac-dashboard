@@ -21,7 +21,7 @@ permissions:
 jobs:
   python-lint:
     name: Shared Python lint
-    uses: dwightmulcahy/repo-template/.github/workflows/reusable-python-ci.yml@771fd24765550893629949cb4cd3a27359a4d3e2
+    uses: dwightmulcahy/repo-template/.github/workflows/reusable-python-ci.yml@092386547608b1f1e27ab64395aabb040d25b960
     with:
       python-version: '3.12'
       install-command: python -m pip install ruff
@@ -100,7 +100,7 @@ jobs:
           exit-code: "0"
 
       - name: Upload Trivy scan results to Security tab
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always()
         continue-on-error: true
         with:
