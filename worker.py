@@ -350,6 +350,7 @@ DIAGNOSTIC_SENSOR_PATHS = {
         "text_sensor/air_conditioner_esphome_version",
         "text_sensor/esphome_version",
     ],
+    "mac_address": ["text_sensor/air_conditioner_mac_address"],
 }
 
 
@@ -773,7 +774,7 @@ async def _send_switch(host: str, path: str) -> bool:
 DIAGNOSTIC_FIELDS = (
     "uptime_days", "wifi_signal", "beeper", "esphome_version",
     "firmware_name", "firmware_version", "firmware_built", "firmware_built_date",
-    "firmware_config_hash",
+    "firmware_config_hash", "mac_address",
 )
 # live-sensor fields kept from the previous poll if this round's sensor read
 # was cut short by a transport error
@@ -861,6 +862,9 @@ async def _poll_device(device: dict, *, full: bool = False):
             except Exception:
                 ds["wifi_signal"] = raw
         log.debug(f"{name}: wifi={ds.get('wifi_signal')}dBm")
+    mac = sensors.get("mac_address", {})
+    if mac:
+        ds["mac_address"] = mac.get("value") or mac.get("state")
     if "esphome_version" in sensors:
         fw = sensors["esphome_version"].get("state") or \
              sensors["esphome_version"].get("value")

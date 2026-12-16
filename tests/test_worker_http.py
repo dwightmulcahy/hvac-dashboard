@@ -26,6 +26,7 @@ def _dongle(mocker, *, dead=False, fail_after=None):
         "sensor/air_conditioner_uptime_days": {"value": 1.5},
         "switch/air_conditioner_beeper": {"value": False},
         "sensor/air_conditioner_wi-fi_signal": {"value": -55},
+        "text_sensor/air_conditioner_mac_address": {"value": "AA:BB:CC:C4:46:A8"},
         "text_sensor/air_conditioner_esphome_version": {
             "state": "2026.6.5 (config hash 0xabc, built 2026-09-27 10:00:00 -0600)"},
     }
@@ -97,7 +98,7 @@ async def test_second_sensor_read_makes_no_404s(worker_module, mocker):
     first = len(calls)
     calls.clear()
     out = await worker_module._fetch_sensors("ac1.local")
-    assert len(calls) == 8  # firmware + 3 live + 4 diagnostics, one request each
+    assert len(calls) == 9  # firmware + 3 live + 5 diagnostics, one request each
     assert first > len(calls)
     assert out["eco_status"]["state"] == "ON"
 
@@ -162,6 +163,8 @@ async def test_diagnostics_read_on_first_poll_then_carried_forward(worker_module
     for k in ("wifi_signal", "uptime_days", "firmware_version", "firmware_built", "esphome_version"):
         assert ds2[k] == ds1[k], k
     assert ds2["firmware_outdated"] is False
+    assert ds1["mac_address"] == ds2["mac_address"] == "AA:BB:CC:C4:46:A8"
+    assert not any("mac_address" in u for u in urls)
 
 
 @pytest.mark.asyncio
