@@ -3,26 +3,30 @@
 # Optimized for ESP8266 & Innovair (Midea Protocol) Mini-Splits
 #
 # Entity names are the REST paths the HVAC dashboard reads/writes
-# (http://<dongle>/<domain>/<name>) — rename one and the matching
-# path in worker.py / routers/ must change too.
+# (http://<dongle>/<domain>/<name>). If an entity is renamed, update the
+# matching path in worker.py / routers/ too.
+#
+# 1.1.3 adds Wi-Fi recovery after outages and heap, loop and reset diagnostics.
+# Include this package from each unit's YAML with name and friendly_name set.
+# secrets.yaml needs wifi_ssid, wifi_password, fallback_password and ota_password.
 # ==============================================================================
 
 esphome:
   name: "${name}"
   friendly_name: "${friendly_name}"
   name_add_mac_suffix: true
+  # Older builds can suppress the Wi-Fi reboot timer just because an AP is defined.
+  min_version: "2026.11.0"
   project:
     name: "SMLIGHT.SLWF-01Pro-Pro"
     # Bump on every firmware change. The backend reads this value at startup
     # (worker.YAML_FIRMWARE_VERSION; the file is copied into the Docker image)
     # and flags dongles reporting an older version.
-    version: "1.1.2"
-
-  platformio_options:
-    board_build.flash_mode: dout
+    version: "1.1.3"
 
 esp8266:
   board: esp12e
+  board_flash_mode: dout
 
 # --- FLASH WEAR & PERFORMANCE ---
 preferences:
@@ -36,27 +40,32 @@ logger:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-  fast_connect: true
+  fast_connect: false  # Scan first when multiple APs share the same SSID.
   power_save_mode: none
-  # Reboot and retry if WiFi stays down (0s = never). After a power cut the
-  # dongle boots faster than the router; without this it could sit in the
-  # fallback AP until power-cycled. A dongle reboot doesn't change the unit's state.
-  reboot_timeout: 15min
+  # After a power cut the dongle can boot faster than the router.
+  # Reboot the dongle after 10 minutes disconnected (0s disables recovery).
+  # This does not send a power command to the AC. The timer requires running
+  # firmware and cannot recover an ESP8266 that fails to boot after a brownout.
+  reboot_timeout: 10min
   ap:
     ssid: "${friendly_name} Fallback"
+    # Use a separate random password in secrets.yaml (8 to 63 characters).
     password: "slwf01pro"
-    ap_timeout: 5min   # give the router time to boot before raising the fallback AP
-  output_power: 19.0dBm # Prevents the small ESP module from screaming too loud
+    # Give the router time to boot before raising the fallback AP.
+    # A connected fallback client suppresses the recovery reboot, so disconnect
+    # phones and laptops from this AP when testing unattended recovery.
+    ap_timeout: 5min
+  output_power: 19.0dBm  # Retain the existing Wi-Fi transmit power setting.
 
 captive_portal:
 
-# REST API used by the dashboard. No `api:` block — Home Assistant isn't used.
+# REST API used by the dashboard. No `api:` block because Home Assistant isn't used.
 web_server:
   port: 80
 
 # Without `api:` nothing advertises _esphomelib._tcp, so `esphome run/upload`
-# can't discover the dongle. Advertise it manually — discovery only reads the
-# mDNS record; OTA itself uses port 8266. (Nothing listens on 6053.)
+# can't discover the dongle. Advertise it manually for mDNS discovery only.
+# OTA itself uses port 8266. Nothing listens on 6053.
 mdns:
   services:
     - service: "_esphomelib"
@@ -85,7 +94,7 @@ climate:
     name: "air_conditioner"                    # → /climate/air_conditioner
     id: midea_climate
     # Dashboard waits worker.VERIFY_DELAY_SECS (1.5s) before re-reading a temp
-    # command — keep this below that.
+    # command. Keep the polling period below that.
     period: 1s
     timeout: 2s
     num_attempts: 2
@@ -120,7 +129,7 @@ climate:
       name: "air_conditioner_power_usage"           # → /sensor/air_conditioner_power_usage
     humidity_setpoint:
       name: "air_conditioner_humidity_setpoint"     # DRY-mode target, not a room reading
-    # publish ECO status as soon as the preset changes, not on a timer
+    # Publish ECO status as soon as the preset changes, not on a timer.
     on_state:
       - lambda: |-
           id(eco_status_sensor).publish_state(
@@ -180,6 +189,11 @@ switch:
       midea_ac.beeper_off:
 
 # --- DIAGNOSTICS ---
+# Publish runtime statistics without increasing the WARN logging level.
+# For historical trends the dashboard must collect samples while reachable.
+debug:
+  update_interval: 60s
+
 sensor:
   - platform: wifi_signal
     name: "air_conditioner_wi-fi_signal"       # → /sensor/air_conditioner_wi-fi_signal
@@ -187,7 +201,7 @@ sensor:
     update_interval: 63s
     entity_category: diagnostic
 
-  # dashboard shows uptime and logs "dongle rebooted" when this drops
+  # Dashboard shows uptime and logs "dongle rebooted" when this drops.
   - platform: uptime
     name: "air_conditioner_uptime_days"        # → /sensor/air_conditioner_uptime_days
     id: uptime_days
@@ -198,15 +212,38 @@ sensor:
     filters:
       - lambda: return x / 86400.0;
 
+  # Compare total free bytes with the largest contiguous allocation available.
+  # A shrinking largest block with steady free heap can indicate fragmentation.
+  - platform: debug
+    free:
+      name: "air_conditioner_free_heap"          # → /sensor/air_conditioner_free_heap
+      entity_category: diagnostic
+    fragmentation:
+      name: "air_conditioner_heap_fragmentation" # → /sensor/air_conditioner_heap_fragmentation
+      entity_category: diagnostic
+    block:
+      name: "air_conditioner_largest_free_block" # → /sensor/air_conditioner_largest_free_block
+      entity_category: diagnostic
+    # Longest main loop time during the reporting interval, in milliseconds.
+    loop_time:
+      name: "air_conditioner_loop_time"          # → /sensor/air_conditioner_loop_time
+      entity_category: diagnostic
+
 text_sensor:
+  # Most recent reset only. A later power cycle can overwrite earlier evidence.
+  - platform: debug
+    reset_reason:
+      name: "air_conditioner_reset_reason"       # → /text_sensor/air_conditioner_reset_reason
+      entity_category: diagnostic
+
   # "<project name> <project version>" from the esphome.project block above
   - platform: template
     name: "air_conditioner_firmware"           # → /text_sensor/air_conditioner_firmware
     entity_category: diagnostic
-    update_interval: 60s                       # not "never": a template sensor would then never publish
+    update_interval: 60s                       # "never" would prevent periodic publication
     lambda: return {ESPHOME_PROJECT_NAME " " ESPHOME_PROJECT_VERSION};
 
-  # "<esphome version> <build date/time>" — dashboard shows the build date
+  # "<esphome version> <build date/time>" used by the dashboard for the build date
   - platform: version
     name: "air_conditioner_esphome_version"    # → /text_sensor/air_conditioner_esphome_version
     entity_category: diagnostic
