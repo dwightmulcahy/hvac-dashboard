@@ -75,6 +75,7 @@ def test_firmware_status_outdated(worker_module, version, outdated):
 
 @pytest.mark.asyncio
 async def test_poll_sets_firmware_fields_and_build_date(worker_module, mocker):
+    mocker.patch.object(worker_module, "YAML_FIRMWARE_VERSION", "1.1.2")
     device = {"host": "ac1.local", "name": "LR", "_retry_queue": []}
     worker_module._state["devices"] = [device]
     mocker.patch.object(worker_module, "_fetch_state", AsyncMock(return_value={"mode": "COOL"}))
