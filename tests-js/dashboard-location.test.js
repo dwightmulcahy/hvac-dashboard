@@ -63,7 +63,7 @@ function boot(saved) {
   };
   const dom = new JSDOM(html, {
     runScripts: "dangerously",
-    resources: "usable",
+    // Keep jsdom offline so fonts and whats-new.js cannot delay dashboard startup.
     pretendToBeVisual: true,
     url: "http://localhost/hvac-dashboard.html",
     beforeParse(window) {
