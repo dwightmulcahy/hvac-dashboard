@@ -163,7 +163,7 @@ function boot({ meStatus = 401, validRememberToken = null, presetLocalStorage = 
 
   const dom = new JSDOM(html, {
     runScripts: "dangerously",
-    resources: "usable",
+    // Keep jsdom offline so fonts and whats-new.js cannot delay dashboard startup.
     pretendToBeVisual: true,
     url: "http://localhost/hvac-dashboard.html",
     beforeParse(window) {
@@ -273,15 +273,19 @@ test("logging in with Remember me checked mints and stores a remember-token", as
   window.close();
 });
 
+async function waitForAuthenticatedSession(window) {
+  await waitFor(() => window.sessionStorage.getItem("hvac_user") === "admin");
+  assert.equal(window.sessionStorage.getItem("hvac_user"), "admin", "session initialized before logout");
+}
+
 test("logging out with a stored remember-token sends it to the server and clears it locally", async () => {
   const { window, calls } = boot({
     meStatus: 200,
     presetLocalStorage: { hvac_remember_token: "a-remembered-device" },
   });
-  await wait(150);
+  await waitForAuthenticatedSession(window);
 
   await window.doLogout();
-  await wait(50);
 
   assert.equal(calls.logout.length, 1);
   assert.equal(calls.logout[0].remember_token, "a-remembered-device");
@@ -292,10 +296,9 @@ test("logging out with a stored remember-token sends it to the server and clears
 
 test("logging out with no stored remember-token sends an empty body and doesn't throw", async () => {
   const { window, calls } = boot({ meStatus: 200 });
-  await wait(150);
+  await waitForAuthenticatedSession(window);
 
   await assert.doesNotReject(() => window.doLogout());
-  await wait(50);
 
   assert.equal(calls.logout.length, 1);
   assert.equal(calls.logout[0].remember_token, undefined);
