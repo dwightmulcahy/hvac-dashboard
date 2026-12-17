@@ -95,6 +95,24 @@ test("dashboard unit tile: KEEP in mode bar, compact firmware line", async (t) =
 
   await t.test("tile rendered", () => assert.ok(tile, "tile-0 missing"));
 
+  await t.test("running tile is tinted by mode, like the kiosk", () => {
+    assert.ok(tile.classList.contains("m-FAN_ONLY"));
+    assert.ok(tile.querySelector(".dot").classList.contains("d-FAN_ONLY"));
+    const t1 = window.document.querySelector("#tile-1");
+    assert.ok(![...t1.classList].some((c) => c.startsWith("m-")));
+    assert.ok(t1.querySelector(".dot").classList.contains("d-off"));
+  });
+
+  await t.test("tileModeClass: plain when off, stale or unknown", () => {
+    const c = (mode, stale) => window.tileModeClass({ stale, state: { mode } });
+    assert.equal(c("COOL", false), "m-COOL");
+    assert.equal(c("HEAT_COOL", false), "m-HEAT_COOL");
+    assert.equal(c("OFF", false), "");
+    assert.equal(c("COOL", true), "");
+    assert.equal(c("BOGUS", false), "");
+    assert.equal(window.tileModeClass({}), "");
+  });
+
   await t.test("fan segment is a plain mode button (no KEEP)", () => {
     const fanBtn = [...tile.querySelectorAll("button")].find(
       (b) => b.getAttribute("onclick") === "setMode(0,'FAN_ONLY')",

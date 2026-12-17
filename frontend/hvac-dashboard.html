@@ -92,7 +92,7 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
 .pbtn.on{border-color:var(--ok);color:var(--ok)}.pbtn.off{color:var(--text3)}
 .pbtn:hover{background:var(--bg3)}
 .dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:5px}
-.d-on{background:var(--ok)}.d-off{background:var(--text3)}.d-err{background:var(--err)}
+.d-on{background:var(--ok)}.d-COOL{background:var(--cool)}.d-HEAT{background:var(--heat)}.d-HEAT_COOL{background:var(--auto)}.d-FAN_ONLY{background:var(--fan)}.d-DRY{background:var(--dry)}.d-off{background:var(--text3)}.d-err{background:var(--err)}
 .srow{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .stat{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:5px 8px;font-size:11px;min-width:60px}
 .slabel{color:var(--text3);margin-bottom:2px;font-size:10px}
@@ -108,6 +108,12 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
 .empty{font-size:13px;color:var(--text3);padding:12px 0}
 .tile{background:var(--bg2);border:1px solid var(--border);border-radius:var(--rl);padding:12px 13px;transition:border-color .15s}
 .tile-on{border-color:var(--border2)}
+/* Running tiles take their mode's colour, like the kiosk grid (tileModeClass). */
+.tile.m-COOL{background:color-mix(in srgb,var(--cool-bg) 65%,var(--bg2));border-color:color-mix(in srgb,var(--cool) 40%,transparent)}
+.tile.m-HEAT{background:color-mix(in srgb,var(--heat-bg) 65%,var(--bg2));border-color:color-mix(in srgb,var(--heat) 40%,transparent)}
+.tile.m-HEAT_COOL{background:color-mix(in srgb,var(--auto-bg) 65%,var(--bg2));border-color:color-mix(in srgb,var(--auto) 40%,transparent)}
+.tile.m-FAN_ONLY{background:color-mix(in srgb,var(--fan-bg) 65%,var(--bg2));border-color:color-mix(in srgb,var(--fan) 40%,transparent)}
+.tile.m-DRY{background:color-mix(in srgb,var(--dry-bg) 65%,var(--bg2));border-color:color-mix(in srgb,var(--dry) 40%,transparent)}
 .dbtn{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--text2);font-size:11px;cursor:pointer;transition:all .15s}
 .dbtn.on{background:var(--cool-bg);color:var(--cool);border-color:var(--cool)}
 .sch-row{display:flex;align-items:flex-start;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);gap:8px}
@@ -2568,6 +2574,12 @@ function renderUnits(){
   });
 }
 
+// Mode class for a tile: running and fresh → m-<MODE> (tinted like the
+// kiosk); off, stale or unknown mode → '' (plain card).
+function tileModeClass(d){
+  const m=d?.state?.mode;
+  return m&&m!=='OFF'&&!d.stale&&MODES.includes(m)?`m-${m}`:'';
+}
 function buildTileHTML(d,i){
     const s=d.state;
     const stateKey=`${s?.mode}|${s?.target_temperature}|${s?.current_temperature}|${d.busy}|${d.stale}|${d.lock_temp}|${d._maintenanceOverdue}`;
@@ -2580,10 +2592,10 @@ function buildTileHTML(d,i){
     const dis=(!on||busy||readOnly)?'disabled':'';
     const busyOrRO=(busy||readOnly)?'disabled':'';
     const x=d.extras||{};
-    return`<div id="tile-${i}" data-state-key="${stateKey}" class="tile ${on?'tile-on':''}" style="${d.stale?'border-color:var(--warn)':''}${readOnly?';opacity:0.85':''}">
+    return`<div id="tile-${i}" data-state-key="${stateKey}" class="tile ${on?'tile-on':''} ${tileModeClass(d)}" style="${d.stale?'border-color:var(--warn)':''}${readOnly?';opacity:0.85':''}">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px">
         <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1">
-          <span class="dot ${on?'d-on':'d-off'}" style="flex-shrink:0"></span>
+          <span class="dot ${tileModeClass(d)?'d-'+s.mode:on?'d-on':'d-off'}" style="flex-shrink:0" title="${on?MODE_LABEL[s.mode]||s.mode:'off'}"></span>
           <span class="uname" title="${d.name}">${d.name}</span>
           ${ecoState(d)!=='off'?`<span class="tstat${readOnly?' ro':''}" style="${ecoState(d)==='armed'?'opacity:.45':''}" title="${ecoState(d)==='on'?'ECO on':'ECO armed — re-enables when the unit runs again'}${readOnly?'':' — tap to turn off'}" ${readOnly?'':`onclick="toggleEco(${i})"`}>🌿</span>`:''}
           ${d._sleep&&!d._sleep.stopped?`<span class="tstat ro" title="Sleep curve active until ${String(d._sleep.end||'').slice(11,16)} — changing temp or mode stops it">🌙</span>`:''}
