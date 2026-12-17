@@ -148,6 +148,7 @@ def _device(worker_module):
 
 @pytest.mark.asyncio
 async def test_diagnostics_read_on_first_poll_then_carried_forward(worker_module, mocker):
+    mocker.patch.object(worker_module, "YAML_FIRMWARE_VERSION", "1.1.2")
     calls = _dongle(mocker)
     d = _device(worker_module)
     await worker_module._poll_device(d)
