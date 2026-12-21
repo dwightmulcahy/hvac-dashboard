@@ -159,7 +159,7 @@ jobs:
           exit-code: "0"
 
       - name: Upload Trivy scan results to Security tab
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         continue-on-error: true
         with:
@@ -179,7 +179,7 @@ jobs:
           exit-code: "1"
 
       - name: Build and push Docker image
-        uses: dwightmulcahy/repo-template/.github/actions/docker-publish@092386547608b1f1e27ab64395aabb040d25b960
+        uses: dwightmulcahy/repo-template/.github/actions/docker-publish@c9e387790ca3dc0a8e22e506565c99fb47377f40
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -204,14 +204,14 @@ jobs:
       # needs to know about a custom `improvement:` commit type this
       # project uses alongside the standard conventional-commit ones).
       - name: Generate conventional release notes
-        uses: dwightmulcahy/repo-template/.github/actions/release-notes@092386547608b1f1e27ab64395aabb040d25b960
+        uses: dwightmulcahy/repo-template/.github/actions/release-notes@c9e387790ca3dc0a8e22e506565c99fb47377f40
         with:
           tag: ${{ github.ref_name }}
           project-name: "HVAC Dashboard"
           image: "dwightmulcahy/hvac-dashboard"
           output: "release-notes.md"
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ steps.version.outputs.version }}
           name: ${{ steps.version.outputs.version }}
