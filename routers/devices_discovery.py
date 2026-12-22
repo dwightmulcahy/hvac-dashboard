@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 
 from state import _add_log, _state
+from worker import HTTP_TIMEOUT, POLL_ATTEMPTS, RETRY_DELAY_SECS
 
 router = APIRouter(tags=["devices"])
 
@@ -77,13 +78,23 @@ async def discover_devices(subnet: str | None = None):
             except Exception:
                 pass
 
+    async def probe_get(client, ip, path):
+        # Keep scans bounded on empty addresses. Retry known or responding hosts.
+        for attempt in range(POLL_ATTEMPTS):
+            try:
+                return await client.get(f"http://{ip}/{path}")
+            except httpx.TransportError:
+                if (not path and ip not in existing_ips) or attempt + 1 == POLL_ATTEMPTS:
+                    raise
+                await asyncio.sleep(RETRY_DELAY_SECS)
+
     async def _probe(ip: str):
         try:
-            async with httpx.AsyncClient(timeout=1.5) as client:
-                r = await client.get(f"http://{ip}/")
+            async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
+                r = await probe_get(client, ip, "")
                 if r.status_code != 200:
                     return
-                rc = await client.get(f"http://{ip}/climate/air_conditioner")
+                rc = await probe_get(client, ip, "climate/air_conditioner")
                 if rc.status_code == 200:
                     data = rc.json()
                     fw = None

@@ -396,3 +396,24 @@ Dwight Mulcahy
 ## License
 
 [MIT](./LICENSE)
+
+### Dongle diagnostics
+
+Open **Settings → Diagnostics** and expand a room. Refresh reads cached data from
+the authenticated `GET /api/diagnostics` endpoint. The tab refreshes every minute
+while open. **Devices → Test all** requests a fresh poll. The worker normally
+samples every five minutes. Only firmware 1.1.3 and later is queried for reset
+reason, free heap, largest block, heap fragmentation and peak loop time.
+
+The normal state file stores up to 288 samples (one per five-minute bucket)
+and 100 events per device. A sample starts with Unix seconds followed by the
+fields in the API's `metrics` array, with nulls for missing values. Times display
+in the browser's time zone. Changing a device's host or deleting the device
+clears that history. Back up the state file first if you need to retain it.
+
+A failed climate poll starts an observed outage. A watchdog timeout flags
+stale data. The next successful climate read ends the interval. Observed
+durations include time when the dashboard itself was unavailable. An uptime
+drop greater than 0.001 days triggers a reboot event. The reset reason is
+reported by the device and cannot establish that a brownout occurred. A peak
+loop over 500 ms flags a slow interval, including possible startup delays.

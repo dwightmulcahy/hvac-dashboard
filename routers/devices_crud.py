@@ -36,7 +36,11 @@ async def get_devices():
     devices = []
     for d in _state["devices"]:
         ds = _state["device_state"].get(d["host"], {})
-        devices.append({**d, "state": ds})
+        row = {**d, "state": ds}
+        record = row.pop("_diagnostics", {})
+        if record.get("latest"):
+            row["last_diagnostics"] = record["latest"]
+        devices.append(row)
     return {"devices": devices}
 
 
@@ -65,6 +69,7 @@ async def update_device(host: str, cfg: DeviceConfig):
         device.update(cfg.model_dump())
         if host_changed:
             # clear stale state and retry queue when host changes
+            device.pop("_diagnostics", None)
             device["_retry_queue"] = []
             device["_stale"] = False
             device["_consecutive_failures"] = 0
@@ -98,3 +103,13 @@ async def delete_device(host: str):
     async with _lock:
         _save_raw(_state)
     return {"ok": True}
+
+
+@router.get("/diagnostics")
+async def diagnostics():
+    from diagnostics import METRICS
+    return {"metrics": METRICS, "devices": [
+        {**d.get("_diagnostics", {}), "host": d["host"], "name": d["name"],
+         "last_seen": d.get("_last_seen"), "stale": d.get("_stale", False)}
+        for d in _state["devices"]
+    ]}
