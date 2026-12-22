@@ -502,3 +502,51 @@ async def test_poll_without_eco_sensor_leaves_eco_unset(worker_module, mocker):
     ds = worker_module._state["device_state"]["ac1.local"]
     assert "eco" not in ds
     assert ds["preset"] == "ECO"
+
+
+# ── offline / back-online alerts ──────────────────────────────
+
+
+async def test_failed_polls_alert_once_then_announce_recovery(worker_module, mocker):
+    """Regression: the first failed poll set _stale, and the watchdog skipped
+    stale devices, so an unresponsive dongle never sent an offline alert."""
+    w = worker_module
+    clock = [1_800_000_000]
+    mocker.patch.object(w.time, "time", side_effect=lambda: clock[0])
+    notify = mocker.patch.object(w, "notify", mocker.AsyncMock())
+    fetch = mocker.patch.object(w, "_fetch_state", mocker.AsyncMock(return_value=None))
+    mocker.patch.object(w, "_fetch_sensors", mocker.AsyncMock(return_value={}))
+    device = _device(_last_seen="2026-01-01T12:00:00", watchdog_minutes=5)
+
+    async def cycle():
+        await w._poll_device(device)
+        await w._check_watchdog(device)
+
+    await cycle()  # dashboard was down since January: not an outage yet
+    clock[0] += 240
+    await cycle()
+    notify.assert_not_called()
+    for _ in range(3):
+        clock[0] += 120
+        await cycle()
+    assert [c.kwargs["title"] for c in notify.call_args_list] == ["HVAC Device Offline"]
+
+    fetch.return_value = {"mode": "OFF"}
+    clock[0] += 60
+    await cycle()
+    await cycle()
+    assert [c.kwargs["title"] for c in notify.call_args_list] == ["HVAC Device Offline", "HVAC Device Online"]
+    assert "after 11m" in notify.call_args.args[0]
+    assert device["_fail_notified"] is False
+
+
+async def test_short_blip_sends_no_alerts(worker_module, mocker):
+    w = worker_module
+    notify = mocker.patch.object(w, "notify", mocker.AsyncMock())
+    mocker.patch.object(w, "_fetch_state", mocker.AsyncMock(side_effect=[None, {"mode": "OFF"}]))
+    mocker.patch.object(w, "_fetch_sensors", mocker.AsyncMock(return_value={}))
+    device = _device(_last_seen="2026-01-01T12:00:00", watchdog_minutes=5)
+    for _ in range(2):
+        await w._poll_device(device)
+        await w._check_watchdog(device)
+    notify.assert_not_called()
