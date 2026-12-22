@@ -122,6 +122,7 @@ DEVICE_DEFAULTS = {
     "_firmware_version": None,
     "_consecutive_failures": 0,
     "_fail_notified": False,
+    "_reboot_sent_at": None,      # epoch of the last nightly restart command (labels the resulting reboot)
 }
 
 MAINTENANCE_DEFAULTS = {

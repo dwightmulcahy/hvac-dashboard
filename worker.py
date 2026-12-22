@@ -24,7 +24,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from diagnostics import DEBUG_KEYS, connectivity, journal, observe
+from diagnostics import DEBUG_KEYS, connectivity, journal, number, observe
 from maintenance_logic import _maintenance_status
 from notify import notify
 from state import (
@@ -802,6 +802,17 @@ DIAGNOSTIC_FIELDS = (
 LIVE_FIELDS = ("outdoor_temp", "actual_power_watts", "eco")
 
 
+def _is_scheduled_reboot(device: dict, uptime_days: float) -> bool:
+    """True if the dongle's boot time (now − uptime) falls just after the
+    nightly restart was sent. The reported uptime can lag by about a minute
+    (67s sensor interval), hence the window."""
+    sent = device.get("_reboot_sent_at")
+    if not sent:
+        return False
+    booted = time.time() - uptime_days * 86400
+    return -60 <= booted - sent <= 180
+
+
 async def _poll_device(device: dict, *, full: bool = False):
     """Poll one dongle. Climate state + live sensors every call; diagnostics
     every DIAGNOSTIC_INTERVAL_SECS, on the first poll after startup or after
@@ -872,18 +883,23 @@ async def _poll_device(device: dict, *, full: bool = False):
         ds.update({k: prev_ds[k] for k in LIVE_FIELDS if k in prev_ds})
     if "outdoor_temp" in sensors:
         ds["outdoor_temp"] = sensors["outdoor_temp"].get("value")
-    reboot = False
+    reboot = scheduled = False
     if "uptime_days" in sensors:
-        prev_uptime = prev_ds.get("uptime_days", journal(device)["latest"].get("uptime_days"))
+        # A freshly booted dongle reports no uptime for the first minute, so
+        # fall back to the last known value instead of comparing with None.
+        prev_uptime = number(prev_ds.get("uptime_days"))
+        if prev_uptime is None:
+            prev_uptime = number(journal(device)["latest"].get("uptime_days"))
         new_uptime = sensors["uptime_days"].get("value")
-        if prev_uptime is not None and new_uptime is not None:
-            try:
-                if float(new_uptime) < float(prev_uptime) - 0.001:
-                    _add_log(f"{name}: ⚠ dongle rebooted (uptime reset)", "warn")
-                    reboot = True
-                    _record_health_event(device, "reboot")
-            except Exception:
-                pass
+        up = number(new_uptime)
+        if prev_uptime is not None and up is not None and up < prev_uptime - 0.001:
+            reboot = True
+            scheduled = _is_scheduled_reboot(device, up)
+            if scheduled:
+                _add_log(f"{name}: scheduled reboot completed", "info")
+            else:
+                _add_log(f"{name}: ⚠ dongle rebooted (uptime reset)", "warn")
+            _record_health_event(device, "scheduled_reboot" if scheduled else "reboot")
         ds["uptime_days"] = new_uptime
     if "wifi_signal" in sensors:
         raw = sensors["wifi_signal"].get("value")
@@ -972,7 +988,7 @@ async def _poll_device(device: dict, *, full: bool = False):
     ds["last_seen"] = device["_last_seen"]
     ds["stale"] = False
     if want_diag:
-        observe(device, ds, sensors, reboot)
+        observe(device, ds, sensors, reboot, scheduled)
     _state["device_state"][host] = ds
 
     _verbose(f"{name}: {state.get('current_temperature')}°C in, {ds.get('outdoor_temp')}°C out, mode={cur_mode}", "ok")
@@ -1893,6 +1909,8 @@ async def _background_worker():
                         f"http://{host}/button/Air%20Conditioner%20Restart/press",
                     ]
                     rebooted = False
+                    # set before sending: the dongle may restart before it replies
+                    device["_reboot_sent_at"] = time.time()
                     for path in paths:
                         try:
                             async with httpx.AsyncClient(timeout=5) as client:
