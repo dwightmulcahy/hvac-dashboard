@@ -102,3 +102,24 @@ def test_discovery_retries_configured_host(client, auth_headers, api_module, moc
     data = client.get("/discover?subnet=192.168.99.0/30", headers=auth_headers).json()
     assert [item["ip"] for item in data["found"]] == ["192.168.99.1"]
     assert attempts.count("http://192.168.99.2/") == 1
+
+
+@pytest.mark.parametrize("booted_after,kind,history", [
+    (20, "scheduled reboot", "scheduled_reboot"),
+    (7200, "reboot", "reboot"),
+])
+async def test_nightly_reboot_is_labelled(worker_module, mocker, booted_after, kind, history):
+    w = worker_module
+    now = 1_800_000_000
+    mocker.patch.object(w.time, "time", return_value=now)
+    device = {"host": "room.local", "name": "Room", "_reboot_sent_at": now - booted_after - 180}
+    w._state["devices"] = [device]
+    mocker.patch.object(w, "_fetch_state", return_value={"mode": "OFF"})
+    # the poll right after boot has no uptime yet; the reboot must still be found
+    mocker.patch.object(w, "_fetch_sensors", side_effect=[
+        {"uptime_days": {"value": 1.0}}, {"uptime_days": {"value": None}}, {"uptime_days": {"value": 180 / 86400}},
+    ])
+    for _ in range(3):
+        await w._poll_device(device, full=True)
+    assert [e["kind"] for e in device["_diagnostics"]["events"]] == [kind]
+    assert device["_health_history"][0]["event"] == history

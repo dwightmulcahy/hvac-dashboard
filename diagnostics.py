@@ -41,7 +41,7 @@ def number(value):
     return result if math.isfinite(result) else None
 
 
-def observe(device, ds, sensors, reboot):
+def observe(device, ds, sensors, reboot, scheduled=False):
     record = journal(device)
     latest = record["latest"]
     now = int(time.time())
@@ -56,7 +56,8 @@ def observe(device, ds, sensors, reboot):
         elif (n := number(value)) is not None and n >= 0:
             ds[key] = n
     if reboot:
-        event(record, "reboot", now, reason=ds.get("reset_reason") if "reset_reason" in sensors else None)
+        event(record, "scheduled reboot" if scheduled else "reboot", now,
+              reason=ds.get("reset_reason") if "reset_reason" in sensors else None)
     for key in (*IDENTITY, *DEBUG_KEYS, "wifi_signal", "uptime_days"):
         if ds.get(key) is not None:
             latest[key] = ds[key]

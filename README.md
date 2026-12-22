@@ -415,6 +415,7 @@ clears that history. Back up the state file first if you need to retain it.
 A failed climate poll starts an observed outage. A watchdog timeout flags
 stale data. The next successful climate read ends the interval. Observed
 durations include time when the dashboard itself was unavailable. An uptime
-drop greater than 0.001 days triggers a reboot event. The reset reason is
+drop greater than 0.001 days triggers a reboot event, labelled `scheduled reboot` when
+the boot time matches the nightly restart. The reset reason is
 reported by the device and cannot establish that a brownout occurred. A peak
 loop over 500 ms flags a slow interval, including possible startup delays.

@@ -222,6 +222,7 @@ async def test_background_worker_nightly_reboot_success(worker_module, mocker, m
     assert any("Nightly dongle reboot starting" in m for m in logs)
     assert any("Nightly dongle reboot complete" in m for m in logs)
     assert any("nightly reboot sent" in m for m in logs)
+    assert worker_module._state["devices"][0]["_reboot_sent_at"]
 
 
 @pytest.mark.asyncio
