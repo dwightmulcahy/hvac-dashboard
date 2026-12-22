@@ -48,7 +48,7 @@ See [`ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for how the backend is structure
 - **Maintenance reminders** — days-based (e.g. "filter change every 90 days") or runtime-hours-based (e.g. "coil clean every 500 hours") per device or whole-house; overdue items are logged and optionally pushed to a webhook, with a full completion history kept per item
 
 ### Notifications
-- **Generic notification webhook** — set **Alert webhook URL** (Settings → General, `notification_webhook`) to get a JSON POST (`text`, `title`) for device offline (past its watchdog timeout, once per outage) / back online, maintenance-overdue, and schedule-failure events. Separate from the Watchtower-specific webhook, which only forwards image-update notices.
+- **Generic notification webhook** — set **Alert webhook URL** (Settings → General, `notification_webhook`) to get a JSON POST (`text`, `title`) for device offline (past its watchdog timeout, once per outage) / back online, dongle health, maintenance-overdue, and schedule-failure events. Separate from the Watchtower-specific webhook, which only forwards image-update notices.
 
 ### Monitoring
 - API status badge in header (⬤ green/red, checked every 30s)
@@ -417,5 +417,19 @@ stale data. The next successful climate read ends the interval. Observed
 durations include time when the dashboard itself was unavailable. An uptime
 drop greater than 0.001 days triggers a reboot event, labelled `scheduled reboot` when
 the boot time matches the nightly restart. The reset reason is
-reported by the device and cannot establish that a brownout occurred. A peak
+reported by the device and cannot establish that a brownout occurred. Health
+alerts appear in the room's details, the log and the alert webhook, once until they
+clear:
+
+| Alert | Raised | Cleared |
+|---|---|---|
+| Weak Wi-Fi | ≤ -80 dBm | ≥ -75 dBm |
+| Low free memory | ≤ 8192 B | ≥ 10240 B |
+| Fragmented memory (largest block) | ≤ 4096 B | ≥ 5120 B |
+| Repeated reboots (nightly restart excluded) | 3 in 24 h | ≤ 1 in 24 h |
+
+Metric alerts need three consecutive five-minute samples. Limits are constants in
+`diagnostics.py`. Memory alerts need firmware 1.1.3 or later.
+
+A peak
 loop over 500 ms flags a slow interval, including possible startup delays.

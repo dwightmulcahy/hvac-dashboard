@@ -595,7 +595,7 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
             <div style="grid-column:1/-1">
               <div class="clabel" style="margin-bottom:4px">ALERT WEBHOOK URL</div>
               <input type="text" id="gen-notify" class="inp" style="width:100%" disabled placeholder="https://hooks.slack.com/services/…">
-              <div style="font-size:10px;color:var(--text3);margin-top:3px">Device offline / back online, overdue maintenance and failed schedules. Sent as a JSON POST with "text" and "title".</div>
+              <div style="font-size:10px;color:var(--text3);margin-top:3px">Device offline / back online, dongle health (weak Wi-Fi, low memory, repeated reboots), overdue maintenance and failed schedules. Sent as a JSON POST with "text" and "title".</div>
             </div>
             <div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:14px;margin-top:4px">
               <div class="clabel" style="margin-bottom:8px">BACKUP &amp; RESTORE</div>
@@ -3387,6 +3387,7 @@ function renderDiagnostics(data){
     const body=diagNode(card,'div','','diag-body');
     diagNode(body,'div','Last reset: '+(last.reset_reason||'unknown')+' · Last uptime: '+
       (Number.isFinite(last.uptime_days)?diagDuration(last.uptime_days*86400):'unknown'));
+    for(const a of Object.values(d.alerts||{}))diagNode(body,'p','⚠ '+a.text+' · since '+date(a.at),'diag-bad');
     if(d.slow)diagNode(body,'p','Last sampled peak loop exceeded 500 ms.','diag-bad');
     if(rows.length){
       diagNode(body,'p',date(rows[0][0])+' – '+date(rows.at(-1)[0]));

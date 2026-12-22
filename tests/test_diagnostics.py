@@ -123,3 +123,71 @@ async def test_nightly_reboot_is_labelled(worker_module, mocker, booted_after, k
         await w._poll_device(device, full=True)
     assert [e["kind"] for e in device["_diagnostics"]["events"]] == [kind]
     assert device["_health_history"][0]["event"] == history
+
+
+@pytest.mark.parametrize("metric,bad,between,ok,label", [
+    ("wifi_signal", -84, -78, -60, "weak Wi-Fi (-84 dBm)"),
+    ("free_heap", 6000, 9000, 20000, "low free memory (6000 B)"),
+    ("largest_free_block", 3000, 4500, 9000, "fragmented memory, largest block (3000 B)"),
+])
+def test_metric_alert_is_sustained_and_raised_once(monkeypatch, state_module, metric, bad, between, ok, label):
+    import diagnostics as diag
+
+    clock = [1_800_000_000]
+    monkeypatch.setattr(diag.time, "time", lambda: clock[0])
+    device = {}
+
+    def sample(value):
+        clock[0] += 300
+        diag.observe(device, {metric: value}, {metric: {"value": value}}, False)
+        return diag.health_changes(device)
+
+    assert [sample(v) for v in (bad, bad, ok, bad, bad)] == [[]] * 5  # brief dips
+    assert sample(bad) == [(True, label)]
+    assert [sample(v) for v in (bad, between, between, between, ok, ok)] == [[]] * 6
+    assert sample(ok) == [(False, label)]
+    assert diag.journal(device)["alerts"] == {}
+
+
+def test_metric_alert_ignores_gaps(monkeypatch, state_module):
+    import diagnostics as diag
+
+    clock = [1_800_000_000]
+    monkeypatch.setattr(diag.time, "time", lambda: clock[0])
+    device = {}
+    for step in (0, 300, 7200):
+        clock[0] += step
+        diag.observe(device, {"wifi_signal": -90}, {"wifi_signal": {"value": -90}}, False)
+    assert diag.health_changes(device) == []
+
+
+def test_repeated_reboot_alert_excludes_scheduled(monkeypatch, state_module):
+    import diagnostics as diag
+
+    clock = [1_800_000_000]
+    monkeypatch.setattr(diag.time, "time", lambda: clock[0])
+    device = {}
+    for _ in range(3):
+        diag.observe(device, {}, {}, True, True)
+    diag.observe(device, {}, {}, True)
+    diag.observe(device, {}, {}, True)
+    assert diag.health_changes(device) == []
+    diag.observe(device, {}, {}, True)
+    assert diag.health_changes(device) == [(True, "3 unexpected reboots in 24h")]
+    assert diag.health_changes(device) == []
+    clock[0] += 86401
+    assert diag.health_changes(device) == [(False, "3 unexpected reboots in 24h")]
+
+
+async def test_health_alert_reaches_webhook_once(worker_module, mocker):
+    w = worker_module
+    clock = [1_800_000_000]
+    mocker.patch.object(w.time, "time", side_effect=lambda: clock[0])
+    notify = mocker.patch.object(w, "notify", mocker.AsyncMock())
+    mocker.patch.object(w, "_fetch_state", return_value={"mode": "OFF"})
+    mocker.patch.object(w, "_fetch_sensors", return_value={"wifi_signal": {"value": "-85 dBm"}})
+    device = {"host": "room.local", "name": "Room"}
+    for _ in range(5):
+        clock[0] += 300
+        await w._poll_device(device, full=True)
+    notify.assert_called_once_with("Room: ⚠ weak Wi-Fi (-85 dBm)", title="HVAC Dongle Health")

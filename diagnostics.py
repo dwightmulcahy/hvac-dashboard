@@ -8,6 +8,20 @@ IDENTITY = ("firmware_version", "esphome_version", "mac_address")
 SAMPLE_LIMIT = 288
 EVENT_LIMIT = 100
 
+# Health alerts. A metric must be bad in ALERT_SAMPLES consecutive samples
+# (~10-15 min) to raise one, and past the separate "ok" level in as many to
+# clear it, so a value hovering at the limit doesn't alert repeatedly.
+ALERT_SAMPLES = 3
+ALERT_SAMPLE_WINDOW_SECS = 1200
+METRIC_ALERTS = {  # key: (metric, bad at or below, ok at or above, label, unit)
+    "weak_wifi": ("wifi_signal", -80, -75, "weak Wi-Fi", "dBm"),
+    "low_heap": ("free_heap", 8192, 10240, "low free memory", "B"),
+    "low_block": ("largest_free_block", 4096, 5120, "fragmented memory, largest block", "B"),
+}
+REBOOT_ALERT_COUNT = 3        # unscheduled reboots within REBOOT_WINDOW_SECS
+REBOOT_CLEAR_COUNT = 1
+REBOOT_WINDOW_SECS = 86400
+
 
 def journal(device):
     return device.setdefault("_diagnostics", {"events": [], "samples": [], "latest": {}})
@@ -75,3 +89,43 @@ def observe(device, ds, sensors, reboot, scheduled=False):
         samples.append([now, *values])
         del samples[:-SAMPLE_LIMIT]
         record["sampled"] = now
+
+
+def _metric_level(samples, column, bad, ok, now):
+    """True = sustained bad, False = sustained ok, None = undecided."""
+    recent = samples[-ALERT_SAMPLES:]
+    if len(recent) < ALERT_SAMPLES or now - recent[0][0] > ALERT_SAMPLE_WINDOW_SECS:
+        return None
+    values = [row[column] for row in recent]
+    if any(v is None for v in values):
+        return None
+    if all(v <= bad for v in values):
+        return True
+    return False if all(v >= ok for v in values) else None
+
+
+def health_changes(device):
+    """Update record["alerts"] ({key: {"at", "text"}}) and return the changes
+    as (raised, text) pairs. Each condition is raised once until it clears."""
+    record = journal(device)
+    alerts = record.setdefault("alerts", {})
+    now = int(time.time())
+    samples = record["samples"]
+    checks = []
+    for key, (metric, bad, ok, label, unit) in METRIC_ALERTS.items():
+        column = METRICS.index(metric) + 1
+        level = _metric_level(samples, column, bad, ok, now)
+        text = f"{label} ({samples[-1][column]:g} {unit})" if level is not None else ""
+        checks.append((key, level, text))
+    reboots = sum(e["kind"] == "reboot" and now - e["at"] <= REBOOT_WINDOW_SECS for e in record["events"])
+    level = True if reboots >= REBOOT_ALERT_COUNT else False if reboots <= REBOOT_CLEAR_COUNT else None
+    checks.append(("reboots", level, f"{reboots} unexpected reboots in 24h"))
+
+    changes = []
+    for key, level, text in checks:
+        if level is True and key not in alerts:
+            alerts[key] = {"at": now, "text": text}
+            changes.append((True, text))
+        elif level is False and key in alerts:
+            changes.append((False, alerts.pop(key)["text"]))
+    return changes

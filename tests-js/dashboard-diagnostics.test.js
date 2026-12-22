@@ -25,6 +25,7 @@ test("diagnostics shows last known versions, outages and trends without polling 
           uptime_days: 1,
         },
         slow: true,
+        alerts: { weak_wifi: { at: 400, text: "weak Wi-Fi (-84 dBm)" } },
         samples: [
           [100, -52, null, 55],
           [400, -60, 43000, 892],
@@ -64,6 +65,7 @@ test("diagnostics shows last known versions, outages and trends without polling 
   assert.match(root.textContent, /Offline · timeout/);
   assert.match(root.textContent, /Firmware 1.1.3 · ESPHome 2026.12.0/);
   assert.match(root.textContent, /recovered · after 5m 0s/);
+  assert.match(root.textContent, /⚠ weak Wi-Fi \(-84 dBm\) · since/);
   assert.match(root.textContent, /Awaiting poll/);
   assert.equal(root.querySelectorAll("svg").length, 3);
   assert.equal(root.querySelector("img"), null);
