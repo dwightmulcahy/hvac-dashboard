@@ -1,10 +1,10 @@
 import httpx
 import pytest
 
-import diagnostics as diag
 
+def test_journal_bounds_and_gaps(monkeypatch, state_module):
+    import diagnostics as diag
 
-def test_journal_bounds_and_gaps(monkeypatch):
     device = {}
     clock = [0]
     monkeypatch.setattr(diag.time, "time", lambda: clock[0])
@@ -62,6 +62,8 @@ async def test_error_classification(worker_module, mocker, error, label):
 
 
 def test_diagnostics_api(client, auth_headers, api_module):
+    import diagnostics as diag
+
     device = {"host": "room.local", "name": "Room"}
     diag.connectivity(device, "timeout")
     api_module._state["devices"] = [device]
@@ -81,7 +83,7 @@ async def test_firmware_gates(worker_module, mocker):
     mocker.patch.object(httpx.AsyncClient, "get", get)
     assert "loop_time" not in await worker_module._fetch_sensors("old.local")
     version[0] = "1.1.3"
-    assert set(diag.DEBUG_KEYS) <= (await worker_module._fetch_sensors("new.local")).keys()
+    assert set(worker_module.DEBUG_KEYS) <= (await worker_module._fetch_sensors("new.local")).keys()
 
 
 def test_discovery_retries_configured_host(client, auth_headers, api_module, mocker):
