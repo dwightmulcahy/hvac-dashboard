@@ -24,7 +24,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from diagnostics import DEBUG_KEYS, connectivity, journal, number, observe
+from diagnostics import DEBUG_KEYS, connectivity, health_changes, journal, number, observe
 from maintenance_logic import _maintenance_status
 from notify import notify
 from state import (
@@ -989,6 +989,12 @@ async def _poll_device(device: dict, *, full: bool = False):
     ds["stale"] = False
     if want_diag:
         observe(device, ds, sensors, reboot, scheduled)
+        for raised, text in health_changes(device):
+            if raised:
+                _add_log(f"{name}: ⚠ {text}", "warn")
+                await notify(f"{name}: ⚠ {text}", title="HVAC Dongle Health")
+            else:
+                _add_log(f"{name}: cleared — {text}", "ok")
     _state["device_state"][host] = ds
 
     _verbose(f"{name}: {state.get('current_temperature')}°C in, {ds.get('outdoor_temp')}°C out, mode={cur_mode}", "ok")
