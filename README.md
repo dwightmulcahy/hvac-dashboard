@@ -48,7 +48,7 @@ See [`ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for how the backend is structure
 - **Maintenance reminders** — days-based (e.g. "filter change every 90 days") or runtime-hours-based (e.g. "coil clean every 500 hours") per device or whole-house; overdue items are logged and optionally pushed to a webhook, with a full completion history kept per item
 
 ### Notifications
-- **Generic notification webhook** — set `notification_webhook` (Settings → General) to get a POST for device-offline, maintenance-overdue, and schedule-failure events. Separate from the Watchtower-specific webhook, which only forwards image-update notices.
+- **Generic notification webhook** — set **Alert webhook URL** (Settings → General, `notification_webhook`) to get a JSON POST (`text`, `title`) for device offline (past its watchdog timeout, once per outage) / back online, maintenance-overdue, and schedule-failure events. Separate from the Watchtower-specific webhook, which only forwards image-update notices.
 
 ### Monitoring
 - API status badge in header (⬤ green/red, checked every 30s)

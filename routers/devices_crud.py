@@ -73,6 +73,7 @@ async def update_device(host: str, cfg: DeviceConfig):
             device["_retry_queue"] = []
             device["_stale"] = False
             device["_consecutive_failures"] = 0
+            device["_fail_notified"] = False
             _state["device_state"].pop(host, None)
             name = device.get("name", host)
             _add_log(f"{name}: host changed to {cfg.host} — retry queue cleared", "info")

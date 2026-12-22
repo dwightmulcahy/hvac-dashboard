@@ -592,6 +592,11 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
               </div>
               <input type="text" id="gen-watchtower" class="inp" style="width:100%" placeholder="https://ntfy.sh/topic">
             </div>
+            <div style="grid-column:1/-1">
+              <div class="clabel" style="margin-bottom:4px">ALERT WEBHOOK URL</div>
+              <input type="text" id="gen-notify" class="inp" style="width:100%" disabled placeholder="https://hooks.slack.com/services/…">
+              <div style="font-size:10px;color:var(--text3);margin-top:3px">Device offline / back online, overdue maintenance and failed schedules. Sent as a JSON POST with "text" and "title".</div>
+            </div>
             <div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:14px;margin-top:4px">
               <div class="clabel" style="margin-bottom:8px">BACKUP &amp; RESTORE</div>
               <div style="display:flex;gap:8px;align-items:center">
@@ -3224,6 +3229,8 @@ function openSettings(tab){
   const kqeEl=document.getElementById('gen-kiosk-quiet-end');
   if(kqeEl)kqeEl.value=gen.kioskQuietEnd!==undefined?gen.kioskQuietEnd:'07:00';
   updateThemeBtns();
+  const ntEl=document.getElementById('gen-notify');
+  if(ntEl)ntEl.disabled=true;
   loadLocationSetting();
 }
 
@@ -3236,6 +3243,10 @@ async function loadLocationSetting(){
     const [sr,wr]=await Promise.all([fetch(`${API}/settings`),fetch(`${API}/weather`)]);
     const s=await sr.json();
     setLocationFields(s.weather_lat,s.weather_lon,s.weather_location_name||'');
+    // server value only; stays disabled (and out of Save) until it has loaded,
+    // so a browser that couldn't read it can't blank it
+    const ne=document.getElementById('gen-notify');
+    if(ne&&sr.ok){ne.value=s.notification_webhook||'';ne.disabled=false;}
     renderLocationStatus(wr.ok?await wr.json():null);
   }catch(_){}
 }
@@ -3500,6 +3511,8 @@ function saveGeneralSettings(){
   const kioskQuietEnabled=document.getElementById('gen-kiosk-quiet-enabled')?.checked||false;
   const kioskQuietStart=document.getElementById('gen-kiosk-quiet-start')?.value||'22:00';
   const kioskQuietEnd=document.getElementById('gen-kiosk-quiet-end')?.value||'07:00';
+  const notifyEl=document.getElementById('gen-notify');
+  const notifySetting=notifyEl&&!notifyEl.disabled?{notification_webhook:notifyEl.value.trim()}:{};
   const loc=readLocationFields();
   VACATION_MAX_TEMP_SETTING=vacTemp;
   localStorage.setItem('hvac_general',JSON.stringify({poll,seer,watchdog,vacTemp,voltage:_voltage,guardStart,guardEnd,verbose:_verbose_logging,tempUnit:_tempUnit,watchtower,nightlyReboot,kioskQuietEnabled,kioskQuietStart,kioskQuietEnd}));
@@ -3507,7 +3520,7 @@ function saveGeneralSettings(){
   fetch(`${API}/settings`,{method:'PUT',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({poll_interval:poll,max_temp_guard_start:guardStart,max_temp_guard_end:guardEnd,
       vacation_max_temp:vacTemp,verbose_logging:_verbose_logging,temp_unit:_tempUnit,
-      watchtower_webhook:watchtower,nightly_reboot_time:nightlyReboot,
+      ...notifySetting,watchtower_webhook:watchtower,nightly_reboot_time:nightlyReboot,
       kiosk_quiet_hours_enabled:kioskQuietEnabled,kiosk_quiet_start:kioskQuietStart,kiosk_quiet_end:kioskQuietEnd,
       weather_lat:loc?loc.lat:null,weather_lon:loc?loc.lon:null,weather_location_name:loc?_locName:''})}).catch(_=>{});
   addLog(`General settings saved — watchdog ${watchdog}m, guard ${guardStart}:00–${guardEnd}:00, ${_voltage}V`,'ok');

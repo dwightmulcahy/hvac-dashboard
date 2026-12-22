@@ -834,6 +834,7 @@ async def _poll_device(device: dict, *, full: bool = False):
         return
 
     # ── watchdog: mark recovered if was stale ─────────────
+    down_since = journal(device).get("since")
     connectivity(device)
     recovered = bool(device.get("_stale"))
     if recovered:
@@ -841,9 +842,12 @@ async def _poll_device(device: dict, *, full: bool = False):
         failures = device.get("_consecutive_failures", 0)
         device["_stale"] = False
         device["_consecutive_failures"] = 0
-        device["_fail_notified"] = False
         _add_log(f"{name}: 🟢 back online (was down {failures} poll(s))", "ok")
         _record_health_event(device, "online")
+        if device.get("_fail_notified"):  # only announce outages that were alerted
+            device["_fail_notified"] = False
+            mins = f" after {max(1, int((time.time() - down_since) / 60))}m" if down_since else ""
+            await notify(f"{name}: 🟢 back online{mins}", title="HVAC Device Online")
 
     device["_last_seen"] = _now_iso()
     device["_stale"] = False
@@ -1077,25 +1081,35 @@ def _record_usage(device: dict, ds: dict, interval_mins: float):
 # ── Watchdog ──────────────────────────────────────────────
 
 async def _check_watchdog(device: dict):
-    """Mark device stale if last_seen exceeds watchdog_minutes threshold."""
+    """Alert once per outage when a device exceeds its watchdog_minutes.
+
+    A failed poll marks the device stale straight away, so `_stale` can't tell
+    whether an alert went out; `_fail_notified` does (cleared on recovery).
+    While polls are failing the clock starts at the first failure, so time the
+    dashboard itself was down doesn't count as a dongle outage."""
     last_seen = device.get("_last_seen")
-    if not last_seen:
+    if not last_seen or device.get("_fail_notified"):
         return
     threshold = device.get("watchdog_minutes", 5)
     try:
-        last_dt = datetime.datetime.fromisoformat(last_seen)
-        elapsed = (_utcnow() - last_dt).total_seconds() / 60
-        was_stale = device.get("_stale", False)
-        if elapsed > threshold and not was_stale:
-            device["_stale"] = True
+        since = journal(device).get("since")
+        if since is not None:
+            elapsed = (time.time() - since) / 60
+        else:
+            last_dt = datetime.datetime.fromisoformat(last_seen)
+            elapsed = (_utcnow() - last_dt).total_seconds() / 60
+        if elapsed <= threshold:
+            return
+        device["_fail_notified"] = True
+        device["_stale"] = True
+        if since is None:
             connectivity(device, "stale")
-            ds = _state["device_state"].get(device["host"], {})
-            ds["stale"] = True
-            msg = f"{device['name']}: ⚠ no response for {int(elapsed)}m (watchdog: {threshold}m)"
-            _add_log(msg, "warn")
-            await notify(msg, title="HVAC Device Offline")
-    except Exception:
-        pass
+        _state["device_state"].get(device["host"], {})["stale"] = True
+        msg = f"{device['name']}: ⚠ no response for {int(elapsed)}m (watchdog: {threshold}m)"
+        _add_log(msg, "warn")
+        await notify(msg, title="HVAC Device Offline")
+    except Exception as e:
+        log.debug(f"{device.get('name')}: watchdog check failed: {e}")
 
 
 async def _check_maintenance():
