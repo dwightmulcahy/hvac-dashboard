@@ -163,3 +163,11 @@ def test_parse_esphome_version(worker_module, raw, built, date, hash_):
     tile showed that whole string before this was parsed."""
     out = worker_module._parse_esphome_version(raw)
     assert out == {"firmware_built": built, "firmware_built_date": date, "firmware_config_hash": hash_}
+
+
+def test_base_package_has_no_hardcoded_passwords():
+    """Regression: the fallback hotspot password was committed to a public repo."""
+    yaml = Path("firmware/packages/slwf-base.yaml").read_text()
+    passwords = re.findall(r"^\s+password:\s*(.+?)\s*$", yaml, re.M)
+    assert len(passwords) == 3  # wifi, fallback AP, OTA
+    assert all(p.startswith("!secret ") for p in passwords)

@@ -250,7 +250,7 @@ manually.
 Current firmware is the base package `firmware/packages/slwf-base.yaml`, included by a per-device file (`firmware/ac-guest-living-room.yaml`). It uses a generic name plus `name_add_mac_suffix`, so the same file flashes every dongle.
 
 - Version: `esphome.project.version` in `slwf-base.yaml`, reported via `text_sensor/air_conditioner_firmware`. The dashboard's FW column flags older dongles (`⬆`) and dongles without the sensor (`legacy`) against the newest of: the image's `slwf-base.yaml`, the latest GitHub release's, and any dongle's.
-- WiFi recovery: reboots after 15 min without WiFi; the fallback hotspot `Air Conditioner Fallback` (password `slwf01pro`, portal `http://192.168.4.1`) starts after 5 min.
+- WiFi recovery: reboots after 10 min without WiFi; the fallback hotspot `Air Conditioner Fallback` (password: `fallback_password` from `secrets.yaml`, portal `http://192.168.4.1`) starts after 5 min.
 - No `api:` block (no Home Assistant); the dashboard uses the ESPHome `web_server` REST API.
 
 Flash (OTA while the dongle is online, or `--device /dev/ttyUSB0` over USB-C):
@@ -264,6 +264,7 @@ esphome run firmware/ac-guest-living-room.yaml
 wifi_ssid: "YourWiFi"
 wifi_password: "YourPassword"
 ota_password: "your-ota-password"
+fallback_password: "random-8-to-63-characters"   # fallback hotspot; required since 1.1.4
 ```
 
 No `.bin` is published: the repo is public and the build embeds these secrets.
