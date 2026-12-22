@@ -7,6 +7,7 @@
 # matching path in worker.py / routers/ too.
 #
 # 1.1.3 adds Wi-Fi recovery after outages and heap, loop and reset diagnostics.
+# 1.1.4 reads the fallback hotspot password from secrets.yaml.
 # Include this package from each unit's YAML with name and friendly_name set.
 # secrets.yaml needs wifi_ssid, wifi_password, fallback_password and ota_password.
 # ==============================================================================
@@ -22,7 +23,7 @@ esphome:
     # Bump on every firmware change. The backend reads this value at startup
     # (worker.YAML_FIRMWARE_VERSION; the file is copied into the Docker image)
     # and flags dongles reporting an older version.
-    version: "1.1.3"
+    version: "1.1.4"
 
 esp8266:
   board: esp12e
@@ -50,7 +51,7 @@ wifi:
   ap:
     ssid: "${friendly_name} Fallback"
     # Use a separate random password in secrets.yaml (8 to 63 characters).
-    password: "slwf01pro"
+    password: !secret fallback_password
     # Give the router time to boot before raising the fallback AP.
     # A connected fallback client suppresses the recovery reboot, so disconnect
     # phones and laptops from this AP when testing unattended recovery.
