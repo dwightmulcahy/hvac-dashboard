@@ -24,6 +24,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from diagnostics import DEBUG_KEYS, connectivity, journal, observe
 from maintenance_logic import _maintenance_status
 from notify import notify
 from state import (
@@ -188,6 +189,14 @@ async def _post_command(host: str, key: str, paths, suffix: str = ""):
     return None
 
 
+def _failure_kind(exc):
+    if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+        return "timeout"
+    if isinstance(exc, ConnectionRefusedError) or "refused" in str(exc).lower():
+        return "connection refused"
+    return "unreachable"
+
+
 async def _fetch_state(host: str) -> dict | None:
     async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as client:
         for attempt in range(POLL_ATTEMPTS):
@@ -199,6 +208,8 @@ async def _fetch_state(host: str) -> dict | None:
                     return r.json()
             except DongleUnreachable as e:
                 if attempt == POLL_ATTEMPTS - 1:
+                    if host in _http_stats:
+                        _http_stats[host]["failure"] = _failure_kind(e.__cause__ or e)
                     log.warning(f"{host} fetch failed: {e}")
                     return None
             await asyncio.sleep(RETRY_DELAY_SECS)
@@ -242,7 +253,7 @@ FIRMWARE_PATHS = [
 ]
 # sensors that only exist from a given firmware version on — skipped (no 404
 # probing) for dongles that report an older version
-MIN_FIRMWARE_FOR = {"eco_status": "1.1.0"}
+MIN_FIRMWARE_FOR = {"eco_status": "1.1.0", **dict.fromkeys(DEBUG_KEYS, "1.1.3")}
 
 
 def _parse_version(v) -> tuple:
@@ -351,6 +362,8 @@ DIAGNOSTIC_SENSOR_PATHS = {
         "text_sensor/esphome_version",
     ],
     "mac_address": ["text_sensor/air_conditioner_mac_address"],
+    "reset_reason": ["text_sensor/air_conditioner_reset_reason"],
+    **{key: [f"sensor/air_conditioner_{key}"] for key in DEBUG_KEYS[1:]},
 }
 
 
@@ -374,12 +387,20 @@ async def _fetch_sensors(host: str, *, diagnostics: bool = True, firmware_versio
             groups = [LIVE_SENSOR_PATHS] + ([DIAGNOSTIC_SENSOR_PATHS] if diagnostics else [])
             for group in groups:
                 for key, paths in group.items():
+                    if key in DEBUG_KEYS and not fw_version:
+                        continue
                     min_fw = MIN_FIRMWARE_FOR.get(key)
                     if min_fw and fw_version is not None and fw_version < _parse_version(min_fw):
                         continue
                     r = await _resolve(client, "get", host, key, paths)
                     if r is not None and r.status_code == 200:
-                        out[key] = r.json()
+                        if key in DEBUG_KEYS:
+                            try:
+                                out[key] = r.json()
+                            except ValueError:
+                                continue
+                        else:
+                            out[key] = r.json()
     except DongleUnreachable:
         out["_aborted"] = True
     return out
@@ -774,7 +795,7 @@ async def _send_switch(host: str, path: str) -> bool:
 DIAGNOSTIC_FIELDS = (
     "uptime_days", "wifi_signal", "beeper", "esphome_version",
     "firmware_name", "firmware_version", "firmware_built", "firmware_built_date",
-    "firmware_config_hash", "mac_address",
+    "firmware_config_hash", "mac_address", *DEBUG_KEYS,
 )
 # live-sensor fields kept from the previous poll if this round's sensor read
 # was cut short by a transport error
@@ -788,8 +809,11 @@ async def _poll_device(device: dict, *, full: bool = False):
     host = device["host"]
     name = device["name"]
 
+    _http_stats.get(host, {}).pop("failure", None)
     state = await _fetch_state(host)
     if state is None:
+        failure = _http_stats.get(host, {}).get("failure", "unreachable")
+        connectivity(device, failure)
         prev_stale = device.get("_stale", False)
         device["_stale"] = True
         device["_consecutive_failures"] = device.get("_consecutive_failures", 0) + 1
@@ -805,11 +829,12 @@ async def _poll_device(device: dict, *, full: bool = False):
             dropped = len(device["_retry_queue"]) - 10
             device["_retry_queue"] = device["_retry_queue"][-10:]
             _verbose(f"{name}: retry queue capped — dropped {dropped} oldest entries", "warn")
-        _state["device_state"][host] = {"error": "unreachable", "host": host,
+        _state["device_state"][host] = {"error": "unreachable", "host": host, "failure": failure,
                                          "last_seen": device.get("_last_seen")}
         return
 
     # ── watchdog: mark recovered if was stale ─────────────
+    connectivity(device)
     recovered = bool(device.get("_stale"))
     if recovered:
         _forget_host_paths(host)  # may have been reflashed with different entity names
@@ -843,13 +868,15 @@ async def _poll_device(device: dict, *, full: bool = False):
         ds.update({k: prev_ds[k] for k in LIVE_FIELDS if k in prev_ds})
     if "outdoor_temp" in sensors:
         ds["outdoor_temp"] = sensors["outdoor_temp"].get("value")
+    reboot = False
     if "uptime_days" in sensors:
-        prev_uptime = _state["device_state"].get(host, {}).get("uptime_days")
+        prev_uptime = prev_ds.get("uptime_days", journal(device)["latest"].get("uptime_days"))
         new_uptime = sensors["uptime_days"].get("value")
         if prev_uptime is not None and new_uptime is not None:
             try:
                 if float(new_uptime) < float(prev_uptime) - 0.001:
                     _add_log(f"{name}: ⚠ dongle rebooted (uptime reset)", "warn")
+                    reboot = True
                     _record_health_event(device, "reboot")
             except Exception:
                 pass
@@ -940,6 +967,8 @@ async def _poll_device(device: dict, *, full: bool = False):
     device["_last_poll"] = _now_iso()
     ds["last_seen"] = device["_last_seen"]
     ds["stale"] = False
+    if want_diag:
+        observe(device, ds, sensors, reboot)
     _state["device_state"][host] = ds
 
     _verbose(f"{name}: {state.get('current_temperature')}°C in, {ds.get('outdoor_temp')}°C out, mode={cur_mode}", "ok")
@@ -1059,6 +1088,7 @@ async def _check_watchdog(device: dict):
         was_stale = device.get("_stale", False)
         if elapsed > threshold and not was_stale:
             device["_stale"] = True
+            connectivity(device, "stale")
             ds = _state["device_state"].get(device["host"], {})
             ds["stale"] = True
             msg = f"{device['name']}: ⚠ no response for {int(elapsed)}m (watchdog: {threshold}m)"

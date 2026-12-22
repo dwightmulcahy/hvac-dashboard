@@ -122,6 +122,18 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
 .sch-meta{font-size:11px;color:var(--text3);font-family:'DM Mono',monospace;margin-top:2px}
 .sch-acts{font-size:11px;color:var(--text2);margin-top:2px}
 .sch-last{font-size:10px;color:var(--text3);margin-top:2px}
+.diag-room{border:1px solid var(--border);border-radius:var(--r);margin:8px 0;font-size:12px;overflow-wrap:anywhere}
+.diag-room summary{padding:12px;cursor:pointer}
+.diag-room summary span{float:right}
+.diag-room summary div,.diag-body{color:var(--text2);line-height:1.6}
+.diag-room summary div{clear:both;font-size:11px}
+.diag-body{padding:0 12px 12px}
+.diag-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px}
+.diag-chart{padding:10px;border:1px solid var(--border);border-radius:var(--r)}
+.diag-chart strong{float:right;color:var(--text)}
+.diag-chart svg{display:block;color:#539cfa;width:100%;height:54px;margin:6px 0}
+.diag-events{max-height:180px;overflow:auto;font-variant-numeric:tabular-nums}
+.diag-bad{color:var(--err)}.diag-good{color:var(--ok)}
 .stab{background:transparent;border:none;border-bottom:2px solid transparent;padding:6px 12px;font-size:12px;cursor:pointer;color:var(--text3);border-radius:var(--r) var(--r) 0 0;transition:all .15s}
 .stab:hover{color:var(--text);background:var(--bg3)}
 .stab.active{color:var(--text);border-bottom-color:var(--cool)}
@@ -427,9 +439,10 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
     <div id="settings-more" onclick="document.getElementById('settings-body').scrollTo({top:1e6,behavior:'smooth'})">▾ more below</div>
     <!-- header -->
     <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 18px 0">
-      <div style="display:flex;gap:2px">
+      <div style="display:flex;gap:2px;flex-wrap:wrap">
         <button class="stab active" id="stab-general" onclick="switchTab('general')">⚙ General</button>
         <button class="stab" id="stab-devices" onclick="switchTab('devices')">📱 Devices</button>
+        <button class="stab" id="stab-diagnostics" onclick="switchTab('diagnostics')">Diagnostics</button>
         <button class="stab" id="stab-rates" onclick="switchTab('rates')">⚡ Rates</button>
         <button class="stab" id="stab-users" onclick="switchTab('users')">👤 Users</button>
         <button class="stab" id="stab-maintenance" onclick="switchTab('maintenance')">🔧 Maintenance</button>
@@ -449,6 +462,12 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
       <!-- Maintenance tab -->
       <div id="stab-content-maintenance" style="display:none">
         <div id="settings-maintenance-body"><div style="color:var(--text3);font-size:12px">Loading…</div></div>
+      </div>
+      <div id="stab-content-diagnostics" style="display:none">
+        <button class="btn" onclick="loadDiagnostics()">Refresh</button>
+        <span id="diag-status" role="status"></span>
+        <p style="font-size:12px;color:var(--text2)">Expand a room for its last 288 samples and 100 events. Times are local. Outages run from the first failed poll to the next successful poll. Memory and reset data require firmware 1.1.3 or later.</p>
+        <div id="diag-rooms"></div>
       </div>
       <!-- Devices tab -->
       <div id="stab-content-devices" style="display:none">
@@ -1703,7 +1722,7 @@ function clearLog(){
 // ── AC commands — go through API ──────────────────────────
 async function fetchState(host){
   const r=await fetch(`${API}/devices/${encodeURIComponent(host)}/poll`,{
-    method:'POST',signal:AbortSignal.timeout(8000)
+    method:'POST',signal:AbortSignal.timeout(20000)
   });
   if(!r.ok)throw new Error(`HTTP ${r.status}`);
   const data=await r.json();
@@ -2186,7 +2205,7 @@ async function testAllDevices(){
     ip.textContent=d.host;
     const ota=document.createElement('small');
     ota.className='ota-host';
-    ota.textContent=otaHostname(d.state?.mac_address);
+    ota.textContent=otaHostname(d.state?.mac_address||d.last_diagnostics?.mac_address);
     ip.appendChild(ota);
     name.appendChild(ip);
     const status=document.createElement('span');
@@ -2202,7 +2221,7 @@ async function testAllDevices(){
     const start=Date.now();
     try{
       const r=await fetch(`${API}/devices/${encodeURIComponent(d.host)}/poll`,{
-        method:'POST',signal:AbortSignal.timeout(8000)
+        method:'POST',signal:AbortSignal.timeout(20000)
       });
       const ms=Date.now()-start;
       if(r.ok){
@@ -2234,7 +2253,7 @@ async function testAllDevices(){
     }else{
       failCount++;
       status.style.color='var(--err)';
-      status.textContent='✗ '+(error||'stale')+' ('+ms+'ms)';
+      status.textContent='✗ '+(error||state?.failure||'stale')+' ('+ms+'ms)';
     }
   });
 
@@ -2405,7 +2424,7 @@ function renderIPList(){
       <div style="min-width:0"><input class="inp dev-cell" value="${d.host==='esphome-device.lan'?'':d.host}" placeholder="hostname or IP"
         oninput="devices[${i}].host=this.value;this.nextElementSibling.textContent='';setDeviceDirty(${i})"
         style="width:100%;font-size:12px">
-        <small class="ota-host" title="ESPHome OTA hostname from MAC address">${otaHostname(d.state?.mac_address)}</small></div>
+        <small class="ota-host" title="ESPHome OTA hostname from MAC address">${otaHostname(d.state?.mac_address||d.last_diagnostics?.mac_address)}</small></div>
       <select class="inp dev-cell" onchange="devices[${i}].btu=+this.value;saveDeviceToAPI(devices[${i}])" style="width:100%;font-size:12px">
         ${BTU_OPTIONS.map(b=>`<option value="${b}" ${d.btu===b?'selected':''}>${b/1000}K</option>`).join('')}
       </select>
@@ -2426,7 +2445,7 @@ function renderIPList(){
           title="ECO AUTO — in COOL/HEAT, ECO on once the room is 0.5°C past target (cooler in COOL, warmer in HEAT), off once it's 0.5°C short; at most one switch per 20 min; never in COOL below 24°C"
           style="width:16px;height:16px;cursor:pointer">
       </div>
-      <div class="dev-cell" style="font-size:10px;font-family:'DM Mono',monospace;text-align:center;white-space:nowrap;overflow:hidden">${fwHtml(d.state,true)}</div>
+      <div class="dev-cell" style="font-size:10px;font-family:'DM Mono',monospace;text-align:center;white-space:nowrap;overflow:hidden">${fwHtml(d.state||d.last_diagnostics,true)}</div>
       <div class="dev-cell" style="display:flex;gap:3px;flex-shrink:0;position:relative">
         <button class="btn bico" id="save-btn-${i}" onclick="saveDeviceRow(${i})" title="Save"
           style="color:var(--text3);cursor:not-allowed" disabled>✓</button>
@@ -2954,7 +2973,7 @@ async function testDevice(i){
   try{
     // poll the device directly through the API
     const r=await fetch(`${API}/devices/${encodeURIComponent(d.host)}/poll`,{
-      method:'POST',signal:AbortSignal.timeout(8000)
+      method:'POST',signal:AbortSignal.timeout(20000)
     });
     const ms=Date.now()-start;
     if(r.ok){
@@ -3262,6 +3281,7 @@ function readLocationFields(){
 }
 
 function closeSettings(){
+  stopDiagnostics();
   document.getElementById('settings-modal').style.display='none';
   // stale results (from a scan/test minutes/hours ago) showing up
   // again on next reopen would be confusing — start fresh each time
@@ -3282,8 +3302,122 @@ if(window.ResizeObserver)document.addEventListener('DOMContentLoaded',()=>{
   const b=document.getElementById('settings-body');if(b)ro.observe(b);
 });
 
+// Diagnostics read the persisted snapshot. Opening this tab never polls a dongle.
+let diagTimer, diagRequest=0;
+function diagDuration(seconds){
+  const s=Math.max(0,Math.floor(seconds));
+  if(s<60)return s+'s';
+  if(s<3600)return Math.floor(s/60)+'m '+s%60+'s';
+  return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m';
+}
+function diagNode(parent,tag,text,cls){
+  const el=document.createElement(tag);
+  if(cls)el.className=cls;
+  el.textContent=text;
+  parent.appendChild(el);
+  return el;
+}
+function diagChart(parent,rows,index,label,unit){
+  const box=diagNode(parent,'div','','diag-chart');
+  const points=rows.filter(r=>Number.isFinite(r[index]));
+  const fmt=v=>v.toLocaleString()+' '+unit;
+  const latest=points.at(-1);
+  diagNode(box,'span',label);
+  diagNode(box,'strong',latest?fmt(latest[index]):'—');
+  if(!latest)return;
+  const vals=points.map(r=>r[index]), lo=Math.min(...vals), hi=Math.max(...vals);
+  const start=rows[0][0], span=rows.at(-1)[0]-start;
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 300 54');
+  svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label',label+' range '+fmt(lo)+' to '+fmt(hi));
+  const path=document.createElementNS(ns,'path');
+  let line='', prev=null;
+  for(const row of rows){
+    if(!Number.isFinite(row[index])){prev=null;continue;}
+    const x=span?3+294*(row[0]-start)/span:150;
+    const y=hi===lo?27:50-46*(row[index]-lo)/(hi-lo);
+    line+=(prev!==null&&row[0]-prev<=660?'L':'M')+x+' '+y+'h0.01';
+    prev=row[0];
+  }
+  path.setAttribute('d',line);
+  path.setAttribute('fill','none');
+  path.setAttribute('stroke','currentColor');
+  path.setAttribute('stroke-width','2.5');
+  path.setAttribute('stroke-linecap','round');
+  svg.appendChild(path);
+  box.appendChild(svg);
+  diagNode(box,'small',fmt(lo)+' – '+fmt(hi)+' · '+new Date(latest[0]*1000).toLocaleTimeString());
+}
+function renderDiagnostics(data){
+  const root=document.getElementById('diag-rooms');
+  const open=new Set(Array.from(root.querySelectorAll('details[open]'),el=>el.dataset.host));
+  root.replaceChildren();
+  if(!data.devices.length)diagNode(root,'p','No devices configured.');
+  const labels={wifi_signal:['Wi-Fi','dBm'],free_heap:['Free heap','B'],largest_free_block:['Largest block','B'],
+    heap_fragmentation:['Fragmentation','%'],loop_time:['Peak loop','ms']};
+  const date=t=>new Date(t*1000).toLocaleString();
+  for(const d of data.devices){
+    const card=diagNode(root,'details','','diag-room');
+    card.dataset.host=d.host;
+    card.open=open.has(d.host);
+    const head=diagNode(card,'summary','');
+    const last=d.latest||{}, rows=d.samples||[], events=d.events||[];
+    const unavailable=d.since!=null||d.stale;
+    const status=d.since!=null?'Offline · '+d.failure+' · '+diagDuration(Date.now()/1000-d.since):
+      d.stale?'Stale':d.last_seen?'Online':'Awaiting poll';
+    diagNode(head,'strong',d.name);
+    diagNode(head,'span',status,unavailable?'diag-bad':d.last_seen?'diag-good':'');
+    diagNode(head,'div',[d.host,'Firmware '+(last.firmware_version||'—'),'ESPHome '+(last.esphome_version?.split(' ')[0]||'—')].join(' · '));
+    diagNode(head,'div','Last contact '+(d.last_seen?new Date(d.last_seen+'Z').toLocaleString():'unknown')+
+      ' · '+events.filter(e=>e.kind==='offline').length+' recorded outages');
+    const body=diagNode(card,'div','','diag-body');
+    diagNode(body,'div','Last reset: '+(last.reset_reason||'unknown')+' · Last uptime: '+
+      (Number.isFinite(last.uptime_days)?diagDuration(last.uptime_days*86400):'unknown'));
+    if(d.slow)diagNode(body,'p','Last sampled peak loop exceeded 500 ms.','diag-bad');
+    if(rows.length){
+      diagNode(body,'p',date(rows[0][0])+' – '+date(rows.at(-1)[0]));
+      const grid=diagNode(body,'div','','diag-grid');
+      data.metrics.forEach((key,i)=>{if(labels[key])diagChart(grid,rows,i+1,...labels[key]);});
+    }else diagNode(body,'p','Waiting for a diagnostic sample.');
+    diagNode(body,'h4','Recent events');
+    if(!events.length)diagNode(body,'div','No events recorded.');
+    const history=diagNode(body,'div','','diag-events');
+    for(const e of events){
+      const detail=e.seconds!=null?'after '+diagDuration(e.seconds):e.ms!=null?e.ms+' ms':e.reason||e.cause||'';
+      diagNode(history,'div',[date(e.at),e.kind,detail].filter(Boolean).join(' · '));
+    }
+  }
+}
+async function loadDiagnostics(){
+  const request=++diagRequest;
+  const status=document.getElementById('diag-status');
+  status.textContent='Loading…';
+  try{
+    const response=await fetch(API+'/diagnostics',{signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(request!==diagRequest)return;
+    renderDiagnostics(data);
+    status.textContent='Updated '+new Date().toLocaleTimeString();
+  }catch{
+    if(request===diagRequest)status.textContent='Refresh failed. Readings may be stale.';
+  }
+}
+function stopDiagnostics(){
+  clearInterval(diagTimer);
+  diagRequest++;
+}
+
 function switchTab(tab){
-  ['general','devices','rates','users','maintenance'].forEach(t=>{
+  stopDiagnostics();
+  if(tab==='diagnostics'){
+    loadDiagnostics();
+    diagTimer=setInterval(loadDiagnostics,60000);
+  }
+  ['general','devices','diagnostics','rates','users','maintenance'].forEach(t=>{
     const btn=document.getElementById('stab-'+t);
     if(btn)btn.classList.toggle('active',t===tab);
     const content=document.getElementById('stab-content-'+t);
