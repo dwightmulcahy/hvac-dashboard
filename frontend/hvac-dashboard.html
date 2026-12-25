@@ -443,6 +443,7 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
         <button class="stab active" id="stab-general" onclick="switchTab('general')">⚙ General</button>
         <button class="stab" id="stab-devices" onclick="switchTab('devices')">📱 Devices</button>
         <button class="stab" id="stab-diagnostics" onclick="switchTab('diagnostics')">Diagnostics</button>
+        <button class="stab" id="stab-plugins" onclick="switchTab('plugins')">Info screens</button>
         <button class="stab" id="stab-rates" onclick="switchTab('rates')">⚡ Rates</button>
         <button class="stab" id="stab-users" onclick="switchTab('users')">👤 Users</button>
         <button class="stab" id="stab-maintenance" onclick="switchTab('maintenance')">🔧 Maintenance</button>
@@ -484,6 +485,8 @@ h1{font-size:20px;font-weight:500;letter-spacing:-.3px;margin-bottom:4px}
         <div id="discover-results" style="display:none;background:var(--bg3);border-radius:8px;padding:10px;margin-bottom:10px;font-size:12px"></div>
         <div id="ip-list" style="display:grid;grid-template-columns:16px minmax(84px,110px) minmax(110px,1fr) 58px 50px 46px 26px 34px 40px auto;gap:6px 6px;align-items:center"></div>
       </div>
+      <!-- Info screens tab (kiosk plugins) — built by renderPluginsTab() -->
+      <div id="stab-content-plugins" style="display:none"></div>
       <!-- General tab -->
       <div id="stab-content-general" style="display:none">
         <div style="font-size:12px;color:var(--text2)">
@@ -3291,6 +3294,141 @@ function readLocationFields(){
   return {lat:la,lon:lo};
 }
 
+// ── Info screens (kiosk plugins) ────────────────────────────────
+// Forms are generated from each plugin's manifest (GET /plugins), so a new
+// plugin needs no changes here. Built with DOM calls, not innerHTML: names and
+// search results come from outside this file.
+function parseLatLon(text){
+  const m=String(text).trim().match(/^\(?\s*([-+]?\d+(?:\.\d+)?)\s*°?\s*([NS]?)\s*[,;\s]\s*([-+]?\d+(?:\.\d+)?)\s*°?\s*([EW]?)\s*\)?$/i);
+  if(!m)return null;
+  const lat=+m[1]*(/s/i.test(m[2])?-1:1),lon=+m[3]*(/w/i.test(m[4])?-1:1);
+  return Math.abs(lat)<=90&&Math.abs(lon)<=180?{lat,lon,name:''}:null;
+}
+function _el(tag,props,...kids){
+  const e=Object.assign(document.createElement(tag),props||{});
+  e.append(...kids);
+  return e;
+}
+async function loadPluginsTab(){
+  const box=document.getElementById('stab-content-plugins');
+  let list=null;
+  try{const r=await fetch(`${API}/plugins`);if(r.ok)list=(await r.json()).plugins;}catch(_){}
+  box.replaceChildren(_el('div',{textContent:'Shown on the kiosk behind its Info button.'}));
+  box.firstChild.style.cssText='font-size:12px;color:var(--text2);margin-bottom:12px';
+  if(!list){box.append(_el('div',{textContent:"Couldn't load info screens"}));return;}
+  list.forEach(p=>box.append(pluginCard(p)));
+}
+function pluginStatusText(p){
+  if(!p.configured)return'Not set up';
+  if(!p.enabled)return'Off';
+  if(p.error)return`⚠ ${p.error}`;
+  return p.fetched_at?`Updated ${new Date(p.fetched_at).toLocaleString()}`:'Fetching…';
+}
+// One box for a town or coordinates. get() returns the value to save, or
+// throws a message when the text hasn't been matched to a place yet.
+function locationField(f,current){
+  let value=current||null;
+  const label=v=>v?(v.name?`${v.name} (${v.lat}, ${v.lon})`:`${v.lat}, ${v.lon}`):'';
+  const input=_el('input',{type:'text',className:'inp',value:label(value),placeholder:'Town, or latitude, longitude'});
+  input.style.flex='1';
+  input.setAttribute('aria-label',f.label);
+  const find=_el('button',{className:'btn',textContent:'Find',type:'button'});
+  const results=_el('div');
+  results.style.cssText='display:flex;flex-direction:column;gap:3px;margin-top:4px;font-size:12px';
+  const pick=v=>{value=v;input.value=label(v);results.replaceChildren();};
+  input.oninput=()=>{value=parseLatLon(input.value);};
+  const search=async()=>{
+    const q=input.value.trim(),coords=parseLatLon(q);
+    if(coords){pick(coords);return;}
+    if(value||q.length<2)return;
+    results.textContent='Searching…';
+    try{
+      const r=await fetch(`${API}/weather/geocode?q=${encodeURIComponent(q)}`);
+      if(!r.ok)throw new Error(r.status);
+      const found=(await r.json()).results||[];
+      results.replaceChildren(...found.map(g=>{
+        const v={lat:+g.lat.toFixed(4),lon:+g.lon.toFixed(4),name:g.name};
+        const b=_el('button',{className:'btn',type:'button',textContent:label(v),onclick:()=>pick(v)});
+        b.style.textAlign='left';
+        return b;
+      }));
+      if(!found.length)results.textContent='No matches. Try a nearby town or enter coordinates.';
+    }catch(_){results.textContent='Search failed';}
+  };
+  find.onclick=search;
+  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search();}};
+  const row=_el('div',{},input,find);
+  row.style.cssText='display:flex;gap:6px';
+  return{el:_el('div',{},row,results),get(){
+    if(!input.value.trim())return null;
+    if(!value)throw new Error(`${f.label}: press Find and pick a place, or enter latitude, longitude`);
+    return value;
+  }};
+}
+function simpleField(f,current){
+  const secret=f.type==='secret';
+  const input=_el('input',{className:'inp',type:secret?'password':f.type==='number'?'number':'text',
+    value:secret?'':current??'',placeholder:secret&&current?'Saved. Type to replace':''});
+  if(f.type==='number')input.step='any';
+  if(secret)input.autocomplete='new-password';
+  input.style.width='100%';
+  input.setAttribute('aria-label',f.label);
+  // blank secret = keep the saved one
+  return{el:input,get:()=>secret&&!input.value?undefined:input.value};
+}
+function pluginCard(p){
+  const card=_el('div');
+  card.dataset.plugin=p.id;
+  card.style.cssText='border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-bottom:10px;font-size:12px;color:var(--text2)';
+  const on=_el('input',{type:'checkbox',checked:p.enabled});
+  const head=_el('label',{},on,_el('b',{textContent:p.name}));
+  head.style.cssText='display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text);cursor:pointer;text-transform:none;letter-spacing:0';
+  card.append(head,_el('div',{textContent:p.description}));
+  const fields=p.settings.map(f=>{
+    const field=(f.type==='location'?locationField:simpleField)(f,p.config[f.key]);
+    const lab=_el('div',{className:'clabel',textContent:f.label});
+    lab.style.margin='10px 0 4px';
+    card.append(lab,field.el);
+    if(f.help){const h=_el('div',{textContent:f.help});h.style.cssText='font-size:11px;color:var(--text3);margin-top:3px';card.append(h);}
+    return[f.key,field];
+  });
+  const status=_el('span',{textContent:pluginStatusText(p)});
+  status.dataset.role='status';
+  const save=_el('button',{className:'btn',textContent:'Save',type:'button'});
+  save.style.cssText='border-color:var(--ok);color:var(--ok)';
+  save.onclick=async()=>{
+    const config={};
+    try{fields.forEach(([k,field])=>{const v=field.get();if(v!==undefined)config[k]=v;});}
+    catch(e){status.textContent=e.message;return;}
+    save.disabled=true;
+    try{
+      const r=await fetch(`${API}/plugins/${p.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({enabled:on.checked,config})});
+      const j=await r.json();
+      if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Save failed');
+      showToast(`${p.name} saved`,'ok');
+      status.textContent=pluginStatusText(j);
+      watchPlugin(p.id,status);
+    }catch(e){status.textContent=e.message;}
+    save.disabled=false;
+  };
+  const foot=_el('div',{},status,save);
+  foot.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px';
+  card.append(foot);
+  return card;
+}
+// The fetch runs in the background after a save: follow it until it settles
+async function watchPlugin(id,status){
+  for(let i=0;i<25&&status.isConnected;i++){
+    await new Promise(r=>setTimeout(r,1000));
+    try{
+      const p=(await(await fetch(`${API}/plugins`)).json()).plugins.find(x=>x.id===id);
+      status.textContent=pluginStatusText(p);
+      if(p.fetched_at||p.error||!p.enabled||!p.configured)return;
+    }catch(_){return;}
+  }
+}
+
 function closeSettings(){
   stopDiagnostics();
   document.getElementById('settings-modal').style.display='none';
@@ -3429,7 +3567,7 @@ function switchTab(tab){
     loadDiagnostics();
     diagTimer=setInterval(loadDiagnostics,60000);
   }
-  ['general','devices','diagnostics','rates','users','maintenance'].forEach(t=>{
+  ['general','devices','diagnostics','plugins','rates','users','maintenance'].forEach(t=>{
     const btn=document.getElementById('stab-'+t);
     if(btn)btn.classList.toggle('active',t===tab);
     const content=document.getElementById('stab-content-'+t);
@@ -3447,6 +3585,7 @@ function switchTab(tab){
     }
   }
   if(tab==='users')renderUsersTab();
+  if(tab==='plugins')loadPluginsTab();
   if(tab==='maintenance')renderMaintenanceTab();
 }
 

@@ -1,0 +1,183 @@
+"use strict";
+/**
+ * kiosk.html Info screens: plugin list → Info button, view.js loading, stale
+ * and error states, a throwing view, swipe navigation. Runs the real tides
+ * view.js.
+ */
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("path");
+const fs = require("fs");
+const { JSDOM } = require("jsdom");
+
+const root = path.join(__dirname, "..");
+const html = fs.readFileSync(path.join(root, "frontend", "kiosk.html"), "utf8");
+const tidesView = fs.readFileSync(path.join(root, "plugins", "tides", "view.js"), "utf8");
+
+async function waitFor(fn, ms = 5000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (fn()) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error("waitFor timed out");
+}
+
+const HOUR = 3600;
+function tideData(now = Date.now() / 1000) {
+  const t0 = Math.floor(now / HOUR) * HOUR - 6 * HOUR;
+  const h = (t) => Math.cos((2 * Math.PI * (t - now - 2 * HOUR)) / (12 * HOUR));
+  return {
+    location: "Tamarindo <b>",
+    utc_offset_secs: -21600,
+    series: Array.from({ length: 60 }, (_, i) => [t0 + i * HOUR, h(t0 + i * HOUR)]),
+    extremes: [2, 8, 14, 20, 26].map((n, i) => ({
+      t: Math.round(now + n * HOUR + 30),
+      h: i % 2 ? -1 : 1,
+      type: i % 2 ? "low" : "high",
+    })),
+  };
+}
+
+async function boot(plugins, results) {
+  const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+  const dom = new JSDOM(html, {
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    url: "http://localhost/kiosk.html",
+    beforeParse(window) {
+      window.console.error = () => {};
+      window.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes("/auth/login-pin")) return ok({ token: "t", username: "me", role: "viewer" });
+        if (u.endsWith("/plugins")) return ok({ plugins });
+        const m = u.match(/\/plugins\/(\w+)\/data/);
+        if (m) return results[m[1]] ? ok(results[m[1]]) : { ok: false, status: 500 };
+        if (u.includes("/devices")) return ok({ devices: [] });
+        return ok({});
+      };
+    },
+  });
+  const { window } = dom;
+  const $ = (s) => window.document.querySelector(s);
+  // stand in for the <script src="plugins/<id>/view.js"> request
+  const append = window.document.head.appendChild.bind(window.document.head);
+  window.document.head.appendChild = (s) => {
+    if (s.tagName !== "SCRIPT") return append(s);
+    setTimeout(() => {
+      const id = s.src.match(/plugins\/(\w+)\/view\.js$/)[1];
+      if (id === "missing") return s.onerror();
+      if (id === "tides") window.eval(tidesView);
+      if (id === "broken")
+        window.KioskPlugins.register("broken", {
+          render() {
+            throw new Error("boom");
+          },
+        });
+      s.onload();
+    }, 0);
+    return s;
+  };
+  const click = (el) => el.dispatchEvent(new window.Event("click", { bubbles: true }));
+  await waitFor(() => $('[data-key="1"]'));
+  for (const k of ["1", "2", "3", "4", "enter"]) click($(`[data-key="${k}"]`));
+  await waitFor(() => $("#footer-updated").textContent || $("#main-screen").classList.contains("active"));
+  await window.refreshAll();
+  return { window, $, click };
+}
+
+const plugin = (id, extra) => ({ id, name: id, icon: "waves", enabled: true, configured: true, ...extra });
+const fresh = (data, extra) => ({
+  data,
+  fetched_at: new Date(Date.now() - 2 * HOUR * 1000).toISOString(),
+  stale: false,
+  error: null,
+  ...extra,
+});
+
+test("Info button is hidden until a plugin is enabled and set up", async () => {
+  const { window, $ } = await boot([plugin("a", { enabled: false }), plugin("b", { configured: false })], {});
+  assert.equal($("#info-btn").style.display, "none");
+  window.close();
+});
+
+test("single plugin opens directly and draws tides", async () => {
+  const { window, $, click } = await boot([plugin("tides", { name: "Tides" })], { tides: fresh(tideData()) });
+  click($("#info-btn"));
+  await waitFor(() => $('[data-tide="level"]'));
+  assert.equal($("#info-view").style.display, "flex");
+  assert.equal($("#sub-header span:last-child").textContent, "Tides");
+  assert.match($('[data-tide="level"]').textContent, /^0\.5 m$/);
+  assert.match($('[data-tide="trend"]').textContent, /^Rising · high in 2h [01]m$/);
+  assert.equal($('[data-tide="next"]').children.length, 4);
+  assert.ok($("#info-body").textContent.includes("Tamarindo <b>")); // escaped
+  assert.match($("#info-foot").textContent, /updated 2h ago/);
+  click($("#sub-header"));
+  assert.equal($("#info-view").style.display, "none");
+  window.close();
+});
+
+test("near-zero level has no minus sign, and feet follow the °F setting", async () => {
+  const data = tideData();
+  data.series = data.series.map(([t]) => [t, -0.01]);
+  const { window, $, click } = await boot([plugin("tides")], { tides: fresh(data) });
+  click($("#info-btn"));
+  await waitFor(() => $('[data-tide="level"]'));
+  assert.equal($('[data-tide="level"]').textContent, "0.0 m");
+  click($("#sub-header"));
+  for (let i = 0; i < 2; i++) click($("#unit-toggle")); // both → C → F
+  click($("#info-btn"));
+  await waitFor(() => $('[data-tide="level"]')?.textContent === "0.0 ft");
+  window.close();
+});
+
+test("info view sets a text color (black on dark otherwise)", () => {
+  assert.match(html, /#info-view\{[^}]*color:var\(--text\)/);
+});
+
+test("failed refresh keeps the chart and warns", async () => {
+  const { window, $, click } = await boot([plugin("tides")], {
+    tides: fresh(tideData(), { error: "Data source timed out" }),
+  });
+  click($("#info-btn"));
+  await waitFor(() => $('[data-tide="level"]'));
+  assert.match($("#info-foot").textContent, /⚠ updated 2h ago · Data source timed out/);
+  window.close();
+});
+
+test("expired forecast says so instead of drawing old data", async () => {
+  const { window, $, click } = await boot([plugin("tides")], {
+    tides: fresh(tideData(Date.now() / 1000 - 10 * 86400)),
+  });
+  click($("#info-btn"));
+  await waitFor(() => /run out/.test($("#info-body").textContent));
+  window.close();
+});
+
+test("picker, swipe, and a broken or missing view stays contained", async () => {
+  const { window, $, click } = await boot([plugin("tides"), plugin("broken"), plugin("missing"), plugin("nodata")], {
+    tides: fresh(tideData()),
+    broken: fresh({}),
+    missing: fresh({}),
+  });
+  click($("#info-btn"));
+  assert.equal(window.document.querySelectorAll("[data-plugin]").length, 4);
+  click($('[data-plugin="tides"]'));
+  await waitFor(() => $('[data-tide="level"]'));
+  const swipe = (from, to) => {
+    for (const [type, x] of [["pointerdown", from], ["pointerup", to]])
+      $("#info-view").dispatchEvent(new window.MouseEvent(type, { bubbles: true, clientX: x, clientY: 100 }));
+  };
+  swipe(400, 380); // a tap that slid a little
+  assert.equal($("#sub-header span:last-child").textContent, "tides");
+  swipe(500, 200);
+  await waitFor(() => /broken couldn't be displayed/.test($("#info-body").textContent));
+  assert.equal(window.document.querySelectorAll(".info-dot").length, 4);
+  swipe(500, 200);
+  await waitFor(() => /missing couldn't be loaded/.test($("#info-body").textContent));
+  swipe(200, 500);
+  swipe(200, 500);
+  await waitFor(() => $('[data-tide="level"]'));
+  window.close();
+});

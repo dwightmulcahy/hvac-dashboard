@@ -1,0 +1,51 @@
+# Kiosk info screens (plugins)
+
+Extra kiosk screens behind the **Info** button. Plugins are first-party code
+that ships in the image: adding one means a PR, not an install. They are not
+sandboxed.
+
+Set them up in the dashboard under Settings → Info screens. A screen appears on
+the kiosk once it is ticked and its required settings are filled in. With
+several enabled, Info opens a picker and you swipe between screens.
+
+## Adding one
+
+```
+plugins/<id>/            # lowercase letters, digits, _
+  __init__.py            # empty
+  manifest.json
+  plugin.py              # async def fetch(cfg, http) -> JSON-serializable data
+  view.js                # KioskPlugins.register("<id>", { render(el, data, ctx) })
+```
+
+Nothing else needs editing. `plugins/tides/` is the example to copy.
+
+**manifest.json**: `name`, `icon` (a key of `ICON_PATHS` in `kiosk.html`),
+`description`, `refresh_secs`, and `settings`: a list of
+`{key, type, label, required?, help?}`. The dashboard form is generated from it.
+
+| type | saved value |
+|---|---|
+| `text` | string |
+| `number` | float |
+| `secret` | string; the API only reports whether it is set |
+| `location` | `{lat, lon, name}`; the form takes a town or typed coordinates |
+
+**fetch(cfg, http)**: `http` is an `httpx.AsyncClient`. Raise
+`plugins.PluginError("…")` for a message to show on the kiosk; anything else
+becomes a generic message. Send API keys in headers, not the URL, because httpx
+logs request URLs. Never block (no `time.sleep`, no `requests`): plugins share
+the event loop with the HVAC worker.
+
+**render(el, data, ctx)**: draws into `el` (760×296). Called on open and about
+every 12 s. `ctx` = `{now, imperial, esc, message}`. Escape outside text with
+`ctx.esc()`. Don't make network calls.
+
+## Behavior
+
+- Each plugin runs in its own task (`plugin_host.py`), apart from the HVAC loop.
+- A fetch is cut off after 20 s. Failures retry after 1 min, doubling to 1 h,
+  and the last good data stays up with a warning.
+- Settings are in `plugins.json` next to the state file (override:
+  `PLUGINS_FILE`). They are **not** in `/backup`, because they can hold keys.
+- Fetched data is in memory only and is refetched on restart.

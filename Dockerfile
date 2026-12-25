@@ -127,6 +127,10 @@ COPY frontend/whats-new.js frontend/changelog.jso[n] /var/www/html/
 # doesn't recurse into) ships automatically.
 COPY *.py /app/
 COPY routers/ /app/routers/
+COPY plugins/ /app/plugins/
+# each info-screen plugin's view.js is served to the kiosk as /plugins/<id>/view.js
+RUN cd /app/plugins && for f in */view.js; do \
+      mkdir -p "/var/www/html/plugins/$(dirname "$f")" && cp "$f" "/var/www/html/plugins/$f"; done
 # worker.py reads esphome.project.version from it (newest firmware available)
 COPY firmware/packages/slwf-base.yaml /app/firmware/packages/slwf-base.yaml
 
