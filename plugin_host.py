@@ -33,12 +33,14 @@ FIELD_TYPES = ("text", "number", "secret", "location", "date")
 
 
 class Plugin:
-    def __init__(self, pid: str, manifest: dict, fetch):
+    def __init__(self, pid: str, manifest: dict, fetch, next_refresh=None):
         self.id = pid
         self.manifest = manifest
         self.fields = manifest.get("settings", [])
         self.refresh_secs = manifest["refresh_secs"]
         self.fetch = fetch
+        self.next_refresh = next_refresh
+        self.interval: float = self.refresh_secs  # set after each good fetch
         self.data = None
         self.fetched_at: float | None = None
         self.error: str | None = None
@@ -58,8 +60,8 @@ def discover(root: Path = PLUGINS_DIR, package: str = "plugins") -> dict[str, Pl
             for f in manifest.get("settings", []):
                 if f["type"] not in FIELD_TYPES:
                     raise ValueError(f"unknown setting type {f['type']!r}")
-            fetch = importlib.import_module(f"{package}.{pid}.plugin").fetch
-            found[pid] = Plugin(pid, manifest, fetch)
+            module = importlib.import_module(f"{package}.{pid}.plugin")
+            found[pid] = Plugin(pid, manifest, module.fetch, getattr(module, "next_refresh", None))
         except Exception as e:
             log.exception(f"Plugin {pid} failed to load")
             _add_log(f"Info screen '{pid}' failed to load: {type(e).__name__}", "err")
@@ -183,7 +185,7 @@ def status(p: Plugin) -> dict:
     fetched = p.fetched_at
     return {
         "fetched_at": datetime.datetime.fromtimestamp(fetched, datetime.UTC).isoformat() if fetched else None,
-        "stale": fetched is not None and time.time() - fetched > 2 * p.refresh_secs,
+        "stale": fetched is not None and time.time() - fetched > p.interval + p.refresh_secs,
         "error": p.error,
     }
 
@@ -244,6 +246,7 @@ async def refresh(p: Plugin):
     if p.failures:
         _add_log(f"{p.manifest['name']} info screen: updating again", "ok")
     p.data, p.fetched_at, p.error, p.failures = data, time.time(), None, 0
+    p.interval = p.next_refresh(datetime.datetime.now(datetime.UTC)) if p.next_refresh else p.refresh_secs
 
 
 def next_delay(p: Plugin) -> float | None:
@@ -252,7 +255,7 @@ def next_delay(p: Plugin) -> float | None:
         return None
     if p.failures:
         return min(RETRY_BASE_SECS * 2 ** min(p.failures - 1, 10), RETRY_MAX_SECS)
-    return p.refresh_secs
+    return p.interval
 
 
 async def _run(p: Plugin):

@@ -1,0 +1,20 @@
+{
+  "name": "Stocks",
+  "icon": "chart-line",
+  "description": "US stock and ETF prices with today's chart, from Twelve Data (free API key from twelvedata.com).",
+  "refresh_secs": 300,
+  "settings": [
+    {
+      "key": "api_key",
+      "type": "secret",
+      "label": "Twelve Data API key",
+      "required": true
+    },
+    {
+      "key": "symbols",
+      "type": "text",
+      "label": "Symbols",
+      "help": "Up to 8, separated by commas. Blank = SPY, QQQ, DIA. To add to those, list them too."
+    }
+  ]
+}
