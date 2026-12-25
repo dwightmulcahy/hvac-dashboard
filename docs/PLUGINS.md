@@ -5,7 +5,8 @@ that ships in the image: adding one means a PR, not an install. They are not
 sandboxed.
 
 Set them up in the dashboard under Settings → Info screens. A screen appears on
-the kiosk once it is ticked and its required settings are filled in. With
+the kiosk once it is ticked and its required settings are filled in. Plugins
+with no required settings start unticked. With
 several enabled, Info opens a picker and you swipe between screens.
 
 ## Adding one
@@ -28,8 +29,13 @@ Nothing else needs editing. `plugins/tides/` is the example to copy.
 |---|---|
 | `text` | string |
 | `number` | float |
+| `date` | `YYYY-MM-DD` |
 | `secret` | string; the API only reports whether it is set |
 | `location` | `{lat, lon, name}`; the form takes a town or typed coordinates |
+
+Set `uses_weather_location: true` to get the dashboard's weather location as
+`cfg["weather_location"]` (`{lat, lon, name}` or `None`) and a refetch when it
+changes.
 
 **fetch(cfg, http)**: `http` is an `httpx.AsyncClient`. Raise
 `plugins.PluginError("…")` for a message to show on the kiosk; anything else
