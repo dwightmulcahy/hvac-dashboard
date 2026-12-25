@@ -86,6 +86,8 @@ See [`ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for how the backend is structure
 ### Kiosk Panel
 Wall-mounted, PIN-locked touchscreen control panel — a separate, purpose-built UI (`kiosk.html`), not a cut-down version of the main dashboard. Fixed 800×480 layout, self-contained SVG icons (no CDN dependency), screensaver with idle timeout, °C / °F / both toggle in the header (saved per kiosk), adjusting the temp on an OFF unit powers it on in the last mode it ran in (COOL if unknown), role-aware controls (viewers can view devices and maintenance status but can't send commands or mark maintenance items complete — that needs operator or admin). Ships in the same Docker image; nothing extra to install. See [`KIOSK.md`](./docs/KIOSK.md) for the Raspberry Pi hardware setup.
 
+Optional info screens open from the kiosk's Info button, starting with tides. Set them up in Settings → Info screens; see [`PLUGINS.md`](./docs/PLUGINS.md) to add one.
+
 ---
 
 ## Quick Start

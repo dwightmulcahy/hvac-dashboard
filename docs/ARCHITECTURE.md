@@ -56,6 +56,8 @@ allowed to import the other given the one-way graph above.
 | `maintenance_logic.py` | ~50 | Pure maintenance-status computation — days-based and runtime_hours-based overdue/due-soon logic, shared by `worker.py` and `routers/maintenance.py` |
 | `notify.py` | ~30 | Generic outbound notification webhook (device-offline, maintenance-overdue, schedule-failure alerts) — separate from the Watchtower-specific webhook in `routers/system.py` |
 | `worker.py` | ~870 | The 24/7 background loop: device polling, the max-temp guard (with hysteresis + guard hours), schedule firing (including missed-schedule recovery), the watchdog, health/usage tracking, nightly dongle reboot, maintenance-overdue notification |
+| `plugin_host.py` | ~260 | Runs the kiosk info-screen plugins in `plugins/`, one task each, outside the worker loop; their settings file. Imports only `state.py`. See [`PLUGINS.md`](./PLUGINS.md) |
+| `routers/plugins.py` | ~50 | Info-screen list, data and settings endpoints |
 | `routers/devices_crud.py` | ~85 | Device list/add/update/delete/reorder |
 | `routers/devices_control.py` | ~130 | On-demand poll, commands, temp lock, display toggle, beeper |
 | `routers/devices_discovery.py` | ~155 | OTA firmware upload, network discovery scan, health history |

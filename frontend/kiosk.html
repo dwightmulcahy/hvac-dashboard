@@ -34,6 +34,12 @@ button:active{opacity:0.7}
 #grid-view{padding:14px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:10px;height:328px}
 #grid-detail,#schedules-view,#devices-view{display:none;height:328px;padding:10px 20px;overflow:hidden}
 #about-view{display:none;height:328px;padding:6px 20px;overflow-y:auto}
+/* info-screen plugins; pan-y so a horizontal swipe reaches our pointer handlers */
+#info-view{color:var(--text);display:none;height:328px;padding:10px 20px 6px;overflow:hidden;flex-direction:column;touch-action:pan-y;user-select:none}
+#info-body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+#info-foot{height:16px;flex-shrink:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:11px;color:var(--text2)}
+.info-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 3px;background:var(--text4)}
+.info-dot.on{background:var(--text)}
 #footer-stats{height:40px;display:grid;grid-template-columns:0.55fr 1.25fr 1.25fr 0.95fr;align-items:center;padding:0 20px;border-top:0.5px solid var(--border);flex-shrink:0}
 /* 3-column grid (not flex space-between) so the centered clock never shifts
    when the "updated Xs ago" text on the right changes width each second */
@@ -89,6 +95,7 @@ button:active{opacity:0.7}
       <div style="display:flex;align-items:center;gap:12px">
         <button id="unit-toggle" title="Temperature units" aria-label="Temperature units" style="height:28px;padding:0 10px;font-size:12px;color:var(--text2)"></button>
         <span id="version-badge" role="button" aria-label="Build info" style="color:var(--text3);font-size:11px;cursor:pointer;padding:6px 0"></span>
+        <button id="info-btn" style="display:none;height:28px;padding:0 12px;font-size:12px;color:var(--text2)">Info</button>
         <span id="maintenance-btn" class="icon" style="display:none;color:var(--text2);cursor:pointer" title="Maintenance reminders"></span>
         <span id="relock-btn" class="icon" style="color:var(--text2);cursor:pointer" aria-label="Lock panel"></span>
       </div>
@@ -106,6 +113,7 @@ button:active{opacity:0.7}
     <div id="devices-view"></div>
     <div id="maintenance-view"></div>
     <div id="about-view"></div>
+    <div id="info-view"><div id="info-body"></div><div id="info-foot"></div></div>
     <div id="idle-badge" style="display:none;color:var(--text4);font-size:10px;text-align:center;padding:3px 0"></div>
     <div id="footer-stats"></div>
     <div id="footer-meta">
@@ -201,6 +209,8 @@ const ICON_PATHS={
   'rain':'<path d="M7 14a4 4 0 0 1-.35-7.98a5.5 5.5 0 0 1 10.6 1.3A3.3 3.3 0 0 1 16.7 14z"/><path d="M8.5 17l-1 3.5M12.5 17l-1 3.5M16.5 17l-1 3.5"/>',
   'snow':'<path d="M7 14a4 4 0 0 1-.35-7.98a5.5 5.5 0 0 1 10.6 1.3A3.3 3.3 0 0 1 16.7 14z"/><path d="M8 17v4M6.3 18l3.4 2M6.3 20l3.4-2M16 17v4M14.3 18l3.4 2M14.3 20l3.4-2"/>',
   'storm':'<path d="M7 14a4 4 0 0 1-.35-7.98a5.5 5.5 0 0 1 10.6 1.3A3.3 3.3 0 0 1 16.7 14z"/><path d="M13 15l-2.5 3.5h3l-2.5 3.5"/>',
+  'waves':'<path d="M3 7c2 0 2 2 4.5 2S10 7 12 7s2 2 4.5 2S19 7 21 7M3 12c2 0 2 2 4.5 2s2.5-2 4.5-2s2 2 4.5 2s2.5-2 4.5-2M3 17c2 0 2 2 4.5 2s2.5-2 4.5-2s2 2 4.5 2s2.5-2 4.5-2"/>',
+  'info':'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
   'x':'<path d="M6 6l12 12M18 6L6 18"/>',
   'droplet':'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   'wind':'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
@@ -583,6 +593,7 @@ async function unlock(){
 async function relock(){
   try{await fetchT(`${API}/auth/logout`,{method:'POST',headers:authHeaders()});}catch(e){}
   token=null;currentUser=null;openDeviceHost=null;
+  infoPlugins=[];infoId=null;
   closeWeatherPopup();
   stopPolling();
   clearIdleTimer();clearMainIdleTimer();
@@ -702,6 +713,7 @@ function showSub(sub){
   document.getElementById('devices-view').style.display=sub==='devices'?'block':'none';
   document.getElementById('maintenance-view').style.display=sub==='maintenance'?'block':'none';
   document.getElementById('about-view').style.display=sub==='about'?'block':'none';
+  document.getElementById('info-view').style.display=sub==='info'?'flex':'none';
   if(isGrid){clearIdleTimer();openDeviceHost=null;}
   else if(sub==='detail'){document.querySelector('#sub-header span:last-child').textContent='All units';armIdleTimer(DETAIL_IDLE_SECONDS);}
   else{armIdleTimer(INFO_IDLE_SECONDS);}
@@ -764,6 +776,7 @@ async function _refreshAllImpl(){
       const wr=await fetchT(`${API}/weather`,{headers:authHeaders()});
       if(wr.ok){const wj=await wr.json();weather=wj.weather||null;weatherLocation=wj.location_name||'';}
     }catch(e){}
+    await refreshInfoPlugins();
     consecutiveFailures=0;
     lastUpdatedAt=new Date();
     document.getElementById('loading-banner').style.display='none';
@@ -1446,6 +1459,125 @@ function renderFooter(){
       if(action==='schedules')renderSchedulesView();
       if(action==='devices')renderDevicesView();
     });
+  });
+}
+
+// ── Info screens (plugins) ────────────────────────────────────
+// GET /plugins lists them; each one's /plugins/<id>/view.js is loaded on
+// first open and calls KioskPlugins.register(id,{render(el,data,ctx)}).
+// A view that fails to load or throws only breaks its own screen.
+let infoPlugins=[];      // enabled + configured
+let infoId=null;         // open plugin; null = picker
+let infoResult=null;     // last GET /plugins/<id>/data for infoId
+const infoViews={},infoLoading={};
+window.KioskPlugins={register(id,view){infoViews[id]=view;}};
+
+function loadInfoView(id){
+  if(infoViews[id])return Promise.resolve();
+  if(!infoLoading[id])infoLoading[id]=new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src=`plugins/${id}/view.js`;
+    s.onload=()=>infoViews[id]?resolve():reject(new Error('view did not register'));
+    s.onerror=()=>reject(new Error('view failed to load'));
+    document.head.appendChild(s);
+  }).catch(e=>{delete infoLoading[id];throw e;}); // let the next open retry
+  return infoLoading[id];
+}
+function infoMessage(text){
+  return `<div style="margin:auto;color:var(--text2);font-size:15px;text-align:center">${escHtml(text)}</div>`;
+}
+async function refreshInfoPlugins(){
+  try{
+    const r=await fetchT(`${API}/plugins`,{headers:authHeaders()});
+    if(!r.ok)return;
+    infoPlugins=((await r.json()).plugins||[]).filter(p=>p.enabled&&p.configured);
+  }catch(e){return;}
+  document.getElementById('info-btn').style.display=infoPlugins.length?'':'none';
+  if(currentSub!=='info')return;
+  if(infoId&&!infoPlugins.some(p=>p.id===infoId)){showSub('grid');return;}
+  if(infoId)await fetchInfoData(infoId);
+  else renderInfoPicker();
+}
+function openInfo(){
+  if(infoPlugins.length===1){openInfoPlugin(infoPlugins[0].id);return;}
+  infoId=null;
+  showSub('info');
+  renderInfoPicker();
+}
+function renderInfoPicker(){
+  document.querySelector('#sub-header span:last-child').textContent='Info';
+  document.getElementById('info-foot').innerHTML='';
+  document.getElementById('info-body').innerHTML=`<div style="display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:minmax(90px,1fr);gap:10px;height:100%">${
+    infoPlugins.map(p=>`<button data-plugin="${escHtml(p.id)}" style="background:var(--bg2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px">${iconSpan(ICON_PATHS[p.icon]?p.icon:'info',30,'var(--cool)')}${escHtml(p.name)}</button>`).join('')}</div>`;
+}
+function openInfoPlugin(id){
+  infoId=id;infoResult=null;
+  showSub('info');
+  renderInfoPlugin();
+  return fetchInfoData(id);
+}
+async function fetchInfoData(id){
+  let result,viewError=false;
+  try{await loadInfoView(id);}catch(e){viewError=true;}
+  try{
+    const r=await fetchT(`${API}/plugins/${id}/data`,{headers:authHeaders()});
+    if(!r.ok)throw new Error(r.status);
+    result=await r.json();
+  }catch(e){result=null;}
+  if(currentSub!=='info'||infoId!==id)return; // swiped away or closed meanwhile
+  if(result)infoResult=result;
+  else if(!infoResult)infoResult={data:null,error:"Can't reach the server"};
+  renderInfoPlugin(viewError);
+}
+function renderInfoPlugin(viewError){
+  const p=infoPlugins.find(x=>x.id===infoId);
+  if(!p)return;
+  document.querySelector('#sub-header span:last-child').textContent=p.name;
+  const body=document.getElementById('info-body'),r=infoResult;
+  if(viewError)body.innerHTML=infoMessage(`${p.name} couldn't be loaded.`);
+  else if(!r||(!r.data&&!r.error))body.innerHTML=infoMessage('Loading…');
+  else if(!r.data)body.innerHTML=infoMessage(r.error);
+  else{
+    try{
+      infoViews[p.id].render(body,r.data,{now:Date.now(),imperial:tempUnit==='F',esc:escHtml,message:infoMessage});
+    }catch(e){
+      console.error(`info screen ${p.id}`,e);
+      body.innerHTML=infoMessage(`${p.name} couldn't be displayed.`);
+    }
+  }
+  const age=r&&r.fetched_at?`updated ${fmtAge((Date.now()-Date.parse(r.fetched_at))/1000)}`:'';
+  const late=r&&r.data&&(r.error||r.stale);
+  document.getElementById('info-foot').innerHTML=
+    `<span style="white-space:nowrap${late?';color:var(--warn)':''}">${late?'⚠ ':''}${age}${late&&r.error?` · ${escHtml(r.error)}`:''}</span>`+
+    `<span>${infoPlugins.length>1?infoPlugins.map(x=>`<i class="info-dot${x.id===p.id?' on':''}"></i>`).join(''):''}</span><span></span>`;
+}
+function fmtAge(secs){
+  const m=Math.max(0,Math.floor(secs/60));
+  if(m<1)return'just now';
+  if(m<60)return`${m}m ago`;
+  return m<2880?`${Math.floor(m/60)}h ago`:`${Math.floor(m/1440)}d ago`;
+}
+function stepInfo(dir){
+  const i=infoPlugins.findIndex(p=>p.id===infoId);
+  if(i<0||infoPlugins.length<2)return;
+  openInfoPlugin(infoPlugins[(i+dir+infoPlugins.length)%infoPlugins.length].id);
+}
+document.getElementById('info-btn').addEventListener('click',()=>{touch();openInfo();});
+{
+  // Pointer events, not touch events: many USB touch panels report as a mouse.
+  const view=document.getElementById('info-view');
+  let startX=null,startY=null;
+  view.addEventListener('pointerdown',e=>{startX=e.clientX;startY=e.clientY;touch();armIdleTimer(INFO_IDLE_SECONDS);});
+  view.addEventListener('pointercancel',()=>{startX=null;});
+  view.addEventListener('pointerup',e=>{
+    if(startX===null)return;
+    const dx=e.clientX-startX,dy=e.clientY-startY;
+    startX=null;
+    if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy))stepInfo(dx<0?1:-1);
+  });
+  view.addEventListener('click',e=>{
+    const b=e.target.closest('[data-plugin]');
+    if(b)openInfoPlugin(b.dataset.plugin);
   });
 }
 

@@ -38,6 +38,7 @@ from logging_config import AccessLogMiddleware, configure_logging
 configure_logging()
 log = logging.getLogger("hvac")
 
+import plugin_host  # noqa: E402
 from auth import _ensure_default_admin, auth_middleware, generate_recovery_key  # noqa: E402
 from auth import router as auth_router  # noqa: E402
 from routers import (  # noqa: E402
@@ -45,6 +46,7 @@ from routers import (  # noqa: E402
     devices_crud,
     devices_discovery,
     maintenance,
+    plugins,
     schedules,
     settings,
     system,
@@ -56,6 +58,7 @@ from worker import _background_worker  # noqa: E402
 # holds a strong reference to the background worker task so it isn't
 # garbage-collected mid-run (asyncio only keeps a weak reference otherwise)
 _worker_task = None
+_plugin_tasks: list = []
 
 
 def _on_sigterm(*_):
@@ -98,11 +101,14 @@ async def lifespan(app: FastAPI):
         # else still works.
         log.info("Skipping SIGTERM handler registration — not running in main thread")
 
-    global _worker_task
+    global _worker_task, _plugin_tasks
     _worker_task = asyncio.create_task(_background_worker())
+    _plugin_tasks = plugin_host.start()
     _add_log("HVAC API started", "info")
     yield
     # shutdown
+    for t in _plugin_tasks:
+        t.cancel()
     _add_log("HVAC API stopped", "warn")
     async with _lock:
         _save_raw(_state)
@@ -135,3 +141,4 @@ app.include_router(settings.router)
 app.include_router(usage.router)
 app.include_router(system.router)
 app.include_router(maintenance.router)
+app.include_router(plugins.router)

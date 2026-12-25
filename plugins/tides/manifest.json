@@ -1,0 +1,15 @@
+{
+  "name": "Tides",
+  "icon": "waves",
+  "description": "Tide curve and next high/low from Open-Meteo Marine (free, no key).",
+  "refresh_secs": 21600,
+  "settings": [
+    {
+      "key": "location",
+      "type": "location",
+      "label": "Coastal location",
+      "required": true,
+      "help": "Pick a spot on the open coast. Inland points have no tide data."
+    }
+  ]
+}
