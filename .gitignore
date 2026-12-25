@@ -28,6 +28,7 @@ data/
 *.json
 !package.json
 !package-lock.json
+!plugins/*/manifest.json
 
 # OS
 .DS_Store

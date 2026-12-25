@@ -264,6 +264,13 @@ async def test_tides_http_error_propagates():
         await tides.fetch({"location": TOWN}, _Http({}, 500))
 
 
+def test_every_plugin_folder_loads(host):
+    """Regression: .gitignore's *.json kept tides/manifest.json out of the repo, and a
+    folder without a manifest is skipped silently."""
+    folders = {d.parent.name for d in host.PLUGINS_DIR.glob("*/plugin.py")}
+    assert folders and folders == set(host.PLUGINS)
+
+
 def test_every_plugin_ships_a_view(host):
     for pid in host.PLUGINS:
         view = (host.PLUGINS_DIR / pid / "view.js").read_text(encoding="utf-8")
