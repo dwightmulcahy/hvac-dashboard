@@ -1,0 +1,14 @@
+{
+  "name": "Bitcoin",
+  "icon": "bitcoin",
+  "description": "BTC price and 24h / 7d / 30d charts from Coinbase (free, no key).",
+  "refresh_secs": 300,
+  "settings": [
+    {
+      "key": "local_currency",
+      "type": "text",
+      "label": "Local currency",
+      "help": "Three-letter code offered next to USD on the kiosk, such as EUR. Blank = CRC."
+    }
+  ]
+}
