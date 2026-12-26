@@ -4,6 +4,7 @@ import datetime
 
 from fastapi import APIRouter, HTTPException
 
+import plugin_host
 from state import DEVICE_DEFAULTS, _add_log, _load_raw, _lock, _migrate_device, _now_iso, _save_raw, _state
 from worker import _fetch_exchange_rate, _fetch_weather, _geocode, _weather_location
 
@@ -22,6 +23,7 @@ async def update_settings(settings: dict):
     prev_loc = [_state["settings"].get(k) for k in loc_keys]
     _state["settings"].update(settings)
     if [_state["settings"].get(k) for k in loc_keys] != prev_loc:
+        plugin_host.weather_location_changed()
         await _fetch_weather()
     new_verbose = _state["settings"].get("verbose_logging", False)
     if new_verbose != prev_verbose:

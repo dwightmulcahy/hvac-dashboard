@@ -3367,7 +3367,7 @@ function locationField(f,current){
 }
 function simpleField(f,current){
   const secret=f.type==='secret';
-  const input=_el('input',{className:'inp',type:secret?'password':f.type==='number'?'number':'text',
+  const input=_el('input',{className:'inp',type:secret?'password':f.type==='number'||f.type==='date'?f.type:'text',
     value:secret?'':current??'',placeholder:secret&&current?'Saved. Type to replace':''});
   if(f.type==='number')input.step='any';
   if(secret)input.autocomplete='new-password';

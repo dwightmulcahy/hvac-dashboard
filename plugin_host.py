@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 
 from plugins import PluginError
-from state import DATA_FILE, _add_log
+from state import DATA_FILE, _add_log, _state
 
 log = logging.getLogger("hvac")
 
@@ -29,7 +29,7 @@ CONFIG_FILE = os.environ.get("PLUGINS_FILE") or os.path.join(
 FETCH_TIMEOUT_SECS = 20
 RETRY_BASE_SECS = 60
 RETRY_MAX_SECS = 3600
-FIELD_TYPES = ("text", "number", "secret", "location")
+FIELD_TYPES = ("text", "number", "secret", "location", "date")
 
 
 class Plugin:
@@ -97,8 +97,21 @@ def _values(p: Plugin) -> dict:
     return _config.get(p.id, {}).get("config", {})
 
 
+def _fetch_config(p: Plugin) -> dict:
+    """What fetch() receives: saved settings, plus the dashboard's weather
+    location for plugins whose manifest asks for it."""
+    cfg = dict(_values(p))
+    if p.manifest.get("uses_weather_location"):
+        s = _state["settings"]
+        lat, lon = s.get("weather_lat"), s.get("weather_lon")
+        cfg["weather_location"] = None if lat in (None, "") or lon in (None, "") else {
+            "lat": float(lat), "lon": float(lon), "name": s.get("weather_location_name", "")}
+    return cfg
+
+
 def _enabled(p: Plugin) -> bool:
-    return _config.get(p.id, {}).get("enabled", True)
+    # nothing to fill in = nothing says the owner wants it, so it starts off
+    return _config.get(p.id, {}).get("enabled", any(f.get("required") for f in p.fields))
 
 
 def is_configured(p: Plugin) -> bool:
@@ -128,6 +141,11 @@ def _clean(field: dict, value):
             return float(value)
         except (TypeError, ValueError):
             raise ValueError(f"{label}: must be a number") from None
+    if field["type"] == "date":
+        try:
+            return datetime.date.fromisoformat(value).isoformat()
+        except (TypeError, ValueError):
+            raise ValueError(f"{label}: must be a date (YYYY-MM-DD)") from None
     return str(value).strip()
 
 
@@ -141,10 +159,22 @@ def update(p: Plugin, enabled: bool | None, values: dict):
     _config[p.id] = {"enabled": _enabled(p) if enabled is None else enabled, "config": new}
     _save_config()
     if new != old:
-        # data for the previous settings (another town, say) must not linger
-        p.data = p.fetched_at = p.error = None
-        p.failures = 0
+        _reset(p)
     p.wake.set()
+
+
+def _reset(p: Plugin):
+    """Data for the previous settings (another town, say) must not linger."""
+    p.data = p.fetched_at = p.error = None
+    p.failures = 0
+
+
+def weather_location_changed():
+    """Refetch the plugins that use it. Called by PUT /settings."""
+    for p in PLUGINS.values():
+        if p.manifest.get("uses_weather_location"):
+            _reset(p)
+            p.wake.set()
 
 
 # ── What the API returns ──────────────────────────────────
@@ -195,13 +225,13 @@ def _describe_error(e: Exception) -> str:
 
 async def refresh(p: Plugin):
     """One fetch. Failure keeps the last good data."""
-    values = _values(p)
+    values = _fetch_config(p)
     try:
         async with asyncio.timeout(FETCH_TIMEOUT_SECS):
             async with httpx.AsyncClient(timeout=10) as http:
                 data = await p.fetch(dict(values), http)
     except Exception as e:
-        if _values(p) != values:
+        if _fetch_config(p) != values:
             return  # settings changed meanwhile; the loop fetches again right away
         p.error = _describe_error(e)
         p.failures += 1
@@ -209,7 +239,7 @@ async def refresh(p: Plugin):
         if p.failures == 1:
             _add_log(f"{p.manifest['name']} info screen: {p.error}", "warn")
         return
-    if _values(p) != values:
+    if _fetch_config(p) != values:
         return
     if p.failures:
         _add_log(f"{p.manifest['name']} info screen: updating again", "ok")

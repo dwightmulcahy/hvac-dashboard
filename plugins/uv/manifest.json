@@ -1,0 +1,21 @@
+{
+  "name": "UV index",
+  "icon": "sun",
+  "description": "Today's UV curve and sun-protection hours from Open-Meteo (free, no key). Uses the weather location from the General tab.",
+  "refresh_secs": 3600,
+  "uses_weather_location": true,
+  "settings": [
+    {
+      "key": "override",
+      "type": "location",
+      "label": "Temporary location",
+      "help": "Optional. Replaces the weather location until the date below."
+    },
+    {
+      "key": "override_until",
+      "type": "date",
+      "label": "Use it through",
+      "help": "The last day to use the temporary location. Blank keeps it until you clear it."
+    }
+  ]
+}
