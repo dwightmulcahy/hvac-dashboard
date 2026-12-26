@@ -43,6 +43,10 @@ becomes a generic message. Send API keys in headers, not the URL, because httpx
 logs request URLs. Never block (no `time.sleep`, no `requests`): plugins share
 the event loop with the HVAC worker.
 
+**next_refresh(now)** (optional, in `plugin.py`): seconds until the next fetch,
+instead of `refresh_secs`. `now` is an aware UTC datetime. `plugins/stocks/` uses
+it to pause while the market is closed.
+
 **render(el, data, ctx)**: draws into `el` (760×296). Called on open and about
 every 12 s. `ctx` = `{now, imperial, esc, message}`. Escape outside text with
 `ctx.esc()`. Don't make network calls.
