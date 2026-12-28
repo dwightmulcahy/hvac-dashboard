@@ -523,6 +523,8 @@ async def _fetch_weather() -> dict | None:
     except Exception as e:
         _verbose(f"Weather fetch failed: {e}", "warn")
         return None
+    if _weather_location() != loc:
+        return None  # location changed while this request was in flight
     _state["weather"] = w
     return w
 

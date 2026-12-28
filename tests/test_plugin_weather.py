@@ -20,7 +20,7 @@ def host(api_module):
 
 def _reading(age_secs, temp=27.0):
     at = datetime.datetime.now(datetime.UTC) - datetime.timedelta(seconds=age_secs)
-    return {"temp_c": temp, "fetched_at": at.isoformat(), "hourly": [], "daily": []}
+    return {"temp_c": temp, "lat": 9.93, "lon": -84.08, "fetched_at": at.isoformat(), "hourly": [], "daily": []}
 
 
 def test_on_once_a_location_is_set_and_runs_when_unticked(host, api_module):
@@ -54,8 +54,8 @@ async def test_no_forecast_yet():
 
 
 async def test_naive_timestamp_is_utc():
-    d = await weather.fetch({"weather": {"temp_c": 1, "fetched_at": "2026-12-25T06:00:00"},
-                             "weather_location": {"name": "x"}}, None)
+    d = await weather.fetch({"weather": {"temp_c": 1, "lat": 9.93, "lon": -84.08, "fetched_at": "2026-12-25T06:00:00"},
+                             "weather_location": {"name": "x", "lat": 9.93, "lon": -84.08}}, None)
     assert d["fetched_at"] == 1798178400
 
 
@@ -67,7 +67,12 @@ def test_new_location_shows_its_own_forecast(host, api_module, client, auth_head
 
     monkeypatch.setattr(sys.modules["routers.settings"], "_fetch_weather", fetch_weather)
     monkeypatch.setattr(host, "weather_location_changed",
-                        lambda: seen.append(api_module._state["weather"]["temp_c"]))
+                        lambda: seen.append((api_module._state["weather"] or {}).get("temp_c")))
     api_module._state["weather"] = _reading(0, 30.0)
     client.put("/settings", json=HOME, headers=auth_headers)
-    assert seen == [11.0]
+    assert seen == [None, 11.0]
+
+
+async def test_previous_location_forecast_is_rejected():
+    with pytest.raises(weather.PluginError, match="first forecast"):
+        await weather.fetch({"weather": _reading(0), "weather_location": {"lat": 10, "lon": -85, "name": "Other"}}, None)
