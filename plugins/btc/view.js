@@ -81,10 +81,17 @@
     );
   }
 
+  // arrow = the last 24 hours, whichever range the screen is on
   function brief(data) {
     const p = data.price;
-    if (p >= 999500) return `$${(p / 1e6).toFixed(2)}M`;
-    return p >= 99950 ? `$${Math.round(p / 1000)}k` : `$${(p / 1000).toFixed(1)}k`;
+    const pct = (p / data.ranges["24h"][0][1] - 1) * 100;
+    const trend = pct >= 0.05 ? "up" : pct <= -0.05 ? "down" : null;
+    return {
+      text: p >= 999500 ? `$${(p / 1e6).toFixed(2)}M` : `$${(p / 1000).toFixed(p >= 9950 ? 0 : 1)}k`,
+      color: "#f7931a",
+      trend,
+      trendColor: trend === "up" ? "var(--ok)" : "var(--err)",
+    };
   }
 
   window.KioskPlugins.register("btc", { render, brief });

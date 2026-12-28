@@ -50,12 +50,17 @@
       </div>`;
   }
 
-  // the first symbol's change today
+  // the first symbol's change today; the chart itself points up or down
   function brief(data) {
     const q = data.quotes[0];
     if (!q || q.error || q.previous === null) return null;
-    const pct = (q.price / q.previous - 1) * 100;
-    return `${pct >= 0.05 ? "+" : pct <= -0.05 ? "−" : ""}${Math.abs(pct).toFixed(1)}%`;
+    const pct = Math.round((q.price / q.previous - 1) * 1000) / 10;
+    return {
+      text: `${Math.abs(pct).toFixed(1)}%`,
+      icon: pct < 0 ? "chart-line-down" : pct > 0 ? "chart-line" : "chart-line-flat",
+      color: pct < 0 ? "var(--err)" : pct > 0 ? "var(--ok)" : "var(--text2)",
+      label: `${q.symbol} ${pct < 0 ? "down" : pct > 0 ? "up" : "unchanged"}`,
+    };
   }
 
   window.KioskPlugins.register("stocks", { render, brief });

@@ -103,10 +103,12 @@
     );
   }
 
-  // on the scale picked on the screen
+  // on the scale picked on the screen, in its band's color
   function brief(data, ctx) {
     const h = data.hours.find((x) => x.t > ctx.now / 1000 - HOUR);
-    return h ? String(Math.round(h[scale])) : null;
+    if (!h) return null;
+    const band = SCALES[scale].bands.find((b) => Math.round(h[scale]) <= b.to);
+    return { text: String(Math.round(h[scale])), color: band.color, label: band.name };
   }
 
   window.KioskPlugins.register("air", { render, brief });

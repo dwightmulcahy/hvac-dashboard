@@ -34,10 +34,12 @@
         <span style="overflow:hidden;text-overflow:ellipsis">${scope}</span><span>${data.capped ? "Query limit reached · " : ""}${quakes.length > ROWS ? `Newest ${ROWS} shown · ` : ""}USGS</span></div>`;
   }
 
-  // the strongest one listed
+  // the strongest one listed, in its magnitude's color; a flat trace when quiet
   function brief(data, ctx) {
     const mags = data.quakes.filter((q) => q.t >= ctx.now / 1000 - data.days * 86400).map((q) => q.mag);
-    return mags.length ? `${data.capped ? "~" : ""}M${Math.max(...mags).toFixed(1)}` : data.capped ? null : "None";
+    if (!mags.length) return { text: "None", icon: "seismic-flat", color: "var(--text2)" };
+    const top = Math.max(...mags);
+    return { text: `M${top.toFixed(1)}`, color: color(top), label: "strongest" };
   }
 
   window.KioskPlugins.register("quakes", { render, brief });

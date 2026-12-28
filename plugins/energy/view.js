@@ -97,11 +97,9 @@
   // the whole house today, in the currency picked on the screen
   function brief(data) {
     const usd = data.rooms.reduce((s, r) => s + r.today.kwh, 0) * data.usd_per_kwh;
-    if (crc) {
-      const c = Math.round(usd * data.crc_per_usd);
-      return c >= 10000 ? `₡${Math.round(c / 1000)}k` : `₡${c}`;
-    }
-    return `$${usd.toFixed(usd < 100 ? 2 : 0)}`;
+    const c = Math.round(usd * data.crc_per_usd);
+    const colones = c >= 10000 ? `₡${Math.round(c / 1000)}k` : `₡${c}`;
+    return { text: crc ? colones : `$${usd.toFixed(usd < 9.995 ? 2 : usd < 99.95 ? 1 : 0)}`, color: "var(--yellow)", label: "today" };
   }
 
   window.KioskPlugins.register("energy", { render, brief });

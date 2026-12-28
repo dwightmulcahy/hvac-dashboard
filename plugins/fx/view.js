@@ -72,11 +72,17 @@
     );
   }
 
-  // the first currency in the list
+  // the first currency in the list; arrow = since the previous published rate
   function brief(data) {
     const points = data.rates[0].points;
     const v = points[points.length - 1][1];
-    return `₡${v.toFixed(v < 100 ? 2 : 0)}`;
+    const change = v - points[points.length - 2][1];
+    return {
+      text: `₡${v.toFixed(v < 100 ? 2 : 0)}`,
+      color: "#2dd4bf",
+      trend: change > 0 ? "up" : change < 0 ? "down" : null,
+      label: data.rates[0].currency,
+    };
   }
 
   window.KioskPlugins.register("fx", { render, brief });
