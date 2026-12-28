@@ -37,6 +37,9 @@ Set `uses_weather_location: true` to get the dashboard's weather location as
 `cfg["weather_location"]` (`{lat, lon, name}` or `None`) and a refetch when it
 changes.
 
+Set `uses_usage: true` to get the dashboard's usage history as `cfg["usage"]` and
+its settings as `cfg["settings"]`. Both are live: read, never modify.
+
 **fetch(cfg, http)**: `http` is an `httpx.AsyncClient`. Raise
 `plugins.PluginError("…")` for a message to show on the kiosk; anything else
 becomes a generic message. Send API keys in headers, not the URL, because httpx

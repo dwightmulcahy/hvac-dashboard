@@ -108,6 +108,9 @@ def _fetch_config(p: Plugin) -> dict:
         lat, lon = s.get("weather_lat"), s.get("weather_lon")
         cfg["weather_location"] = None if lat in (None, "") or lon in (None, "") else {
             "lat": float(lat), "lon": float(lon), "name": s.get("weather_location_name", "")}
+    if p.manifest.get("uses_usage"):
+        # the live objects, not copies: plugins must only read them
+        cfg["usage"], cfg["settings"] = _state["usage"], _state["settings"]
     return cfg
 
 

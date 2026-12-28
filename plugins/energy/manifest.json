@@ -1,0 +1,8 @@
+{
+  "name": "AC energy",
+  "icon": "bolt",
+  "description": "Estimated kWh, cost and runtime per room from this dashboard's own usage history.",
+  "refresh_secs": 120,
+  "uses_usage": true,
+  "settings": []
+}
