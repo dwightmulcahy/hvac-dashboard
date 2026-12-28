@@ -2,7 +2,7 @@ fastapi>=0.168.3
 pydantic>=2.14.4
 uvicorn>=0.58.0
 httpx>=0.29.0
-python-multipart>=0.0.36
+python-multipart>=0.0.37
 
 # Not used directly — pulled in transitively by the packages above.
 # Pinned explicitly to force pip's resolver to a safe floor,
