@@ -2,6 +2,7 @@
   "name": "UV index",
   "icon": "sun",
   "description": "Today's UV curve and sun-protection hours from Open-Meteo (free, no key). Uses the weather location from the General tab.",
+  "footer": true,
   "refresh_secs": 3600,
   "uses_weather_location": true,
   "settings": [

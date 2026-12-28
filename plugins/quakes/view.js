@@ -34,5 +34,11 @@
         <span style="overflow:hidden;text-overflow:ellipsis">${scope}</span><span>${data.capped ? "Query limit reached · " : ""}${quakes.length > ROWS ? `Newest ${ROWS} shown · ` : ""}USGS</span></div>`;
   }
 
-  window.KioskPlugins.register("quakes", { render });
+  // the strongest one listed
+  function brief(data, ctx) {
+    const mags = data.quakes.filter((q) => q.t >= ctx.now / 1000 - data.days * 86400).map((q) => q.mag);
+    return mags.length ? `${data.capped ? "~" : ""}M${Math.max(...mags).toFixed(1)}` : data.capped ? null : "None";
+  }
+
+  window.KioskPlugins.register("quakes", { render, brief });
 })();

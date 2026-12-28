@@ -122,5 +122,13 @@
       </div>`;
   }
 
-  window.KioskPlugins.register("uv", { render });
+  function brief(data, ctx) {
+    const now = ctx.now / 1000;
+    const i = data.series.findIndex(([t]) => t > now);
+    if (i < 1) return null;
+    const [t0, a] = data.series[i - 1], [t1, b] = data.series[i];
+    return String(Math.round(a + ((b - a) * (now - t0)) / (t1 - t0)));
+  }
+
+  window.KioskPlugins.register("uv", { render, brief });
 })();

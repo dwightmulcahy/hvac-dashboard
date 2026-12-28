@@ -2,6 +2,7 @@
   "name": "Stocks",
   "icon": "chart-line",
   "description": "US stock and ETF prices with today's chart, from Twelve Data (free API key from twelvedata.com).",
+  "footer": true,
   "refresh_secs": 300,
   "settings": [
     {

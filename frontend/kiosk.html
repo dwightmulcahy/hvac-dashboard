@@ -30,7 +30,7 @@ button:active{opacity:0.7}
 #lock-screen{align-items:center;justify-content:center;padding:20px}
 #screensaver{cursor:pointer}
 #main-header{height:44px;flex-shrink:0;border-bottom:0.5px solid var(--border);align-items:center;display:flex;justify-content:space-between;padding:0 16px}
-#sub-header{height:44px;flex-shrink:0;border-bottom:0.5px solid var(--border);align-items:center;display:none;padding:0 4px;cursor:pointer}
+#sub-header{position:relative;height:44px;flex-shrink:0;border-bottom:0.5px solid var(--border);align-items:center;display:none;padding:0 4px;cursor:pointer}
 #grid-view{padding:14px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:10px;height:328px}
 #grid-detail,#schedules-view,#devices-view{display:none;height:328px;padding:10px 20px;overflow:hidden}
 #about-view{display:none;height:328px;padding:6px 20px;overflow-y:auto}
@@ -47,7 +47,14 @@ button:active{opacity:0.7}
    banner / idle badge show); clock + mode icons scale to it via cqh. */
 #footer-meta{flex:1 1 auto;min-height:26px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 16px;border-top:0.5px solid var(--border);container-type:size;overflow:hidden}
 #footer-clock{font-size:85cqh;line-height:1;font-weight:600;color:var(--text)}
-#footer-outdoor{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1;color:var(--text2)}
+/* min-width:0 keeps a wide icon from pushing the clock off centre */
+#footer-left{display:flex;align-items:center;width:100%;height:100%;min-width:0}
+#footer-icons{flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:space-evenly;gap:4px;padding:0 2px;overflow:hidden}
+.footer-icon{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1 1 0;min-width:44px;height:100%;line-height:1;cursor:pointer;color:var(--text2)}
+.footer-icon svg{width:36cqh;height:36cqh}
+.footer-icon span:last-child{font-size:max(11px,17.5cqh);font-weight:500;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#footer-edit-btn{position:absolute;right:16px;top:6px;height:32px;padding:0 14px;font-size:13px;display:none}
+#footer-outdoor{flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1;color:var(--text2)}
 #footer-outdoor-temp{font-size:max(12px,34cqh);font-weight:500}
 #footer-outdoor-icon svg{width:42cqh;height:42cqh}
 #footer-meta #away-btn svg,#footer-meta #vacation-btn svg{width:75cqh;height:75cqh}
@@ -102,6 +109,7 @@ button:active{opacity:0.7}
         <span id="sub-header-back-icon" class="icon" style="color:var(--text)"></span>
         <span style="color:var(--text);font-size:15px;font-weight:500">All units</span>
       </div>
+      <button id="footer-edit-btn"></button>
     </div>
     <div id="away-banner" role="button"></div>
     <div id="grid-view"></div>
@@ -114,7 +122,7 @@ button:active{opacity:0.7}
     <div id="idle-badge" style="display:none;color:var(--text4);font-size:10px;text-align:center;padding:3px 0"></div>
     <div id="footer-stats"></div>
     <div id="footer-meta">
-      <div id="footer-outdoor" class="footer-tappable" role="button" aria-label="Weather forecast"><span id="footer-outdoor-icon" class="icon" style="display:none"></span><span id="footer-outdoor-temp"></span></div>
+      <div id="footer-left"><div id="footer-outdoor" class="footer-tappable" role="button" aria-label="Weather forecast"><span id="footer-outdoor-icon" class="icon" style="display:none"></span><span id="footer-outdoor-temp"></span></div><div id="footer-icons"></div></div>
       <span id="footer-clock"></span>
       <div style="display:flex;align-items:center;gap:10px">
         <span id="footer-updated" style="color:var(--text2);font-size:12px"></span>
@@ -264,6 +272,7 @@ function cycleTempUnit(){
   tempUnit=TEMP_UNITS[(TEMP_UNITS.indexOf(tempUnit)+1)%TEMP_UNITS.length];
   try{localStorage.setItem('kiosk_temp_unit',tempUnit);}catch(_){}
   renderAll();
+  refreshFooterIcons(); // one unit makes room for a fourth
 }
 function fmtCVal(n){
   if(n==null)return null;
@@ -503,7 +512,8 @@ async function unlock(){
 async function relock(){
   try{await fetchT(`${API}/auth/logout`,{method:'POST',headers:authHeaders()});}catch(e){}
   token=null;currentUser=null;openDeviceHost=null;
-  infoPlugins=[];infoAll=[];infoId=null;
+  infoPlugins=[];infoAll=[];infoCatalog=[];infoId=null;footerIds=[];footerRevision++;
+  renderFooterIcons();
   stopPolling();
   clearIdleTimer();clearMainIdleTimer();
   clearInterval(saverMoveTimer);saverMoveTimer=null;
@@ -622,6 +632,8 @@ function showSub(sub){
   document.getElementById('maintenance-view').style.display=sub==='maintenance'?'block':'none';
   document.getElementById('about-view').style.display=sub==='about'?'block':'none';
   document.getElementById('info-view').style.display=sub==='info'?'flex':'none';
+  if(sub!=='info')footerEditing=false;
+  renderFooterEditBtn();
   if(isGrid){clearIdleTimer();openDeviceHost=null;}
   else if(sub==='detail'){document.querySelector('#sub-header span:last-child').textContent='All units';armIdleTimer(DETAIL_IDLE_SECONDS);}
   else{armIdleTimer(INFO_IDLE_SECONDS);}
@@ -706,6 +718,7 @@ function renderAll(){
   renderAwayBtn();
   renderMaintenanceBtn();
   renderFooter();
+  renderFooterIcons();
   if(currentSub==='detail'&&openDeviceHost)renderDetail(openDeviceHost);
   if(currentSub==='schedules')renderSchedulesView();
   if(currentSub==='devices')renderDevicesView();
@@ -1373,6 +1386,7 @@ function renderFooter(){
 // GET /plugins lists them; each one's /plugins/<id>/view.js is loaded on
 // first open and calls KioskPlugins.register(id,{render(el,data,ctx)}).
 // A view that fails to load or throws only breaks its own screen.
+let infoCatalog=[];
 let infoPlugins=[];      // enabled + configured: in the picker and swipe order
 let infoAll=[];          // plus always-on ones unticked in Settings (weather)
 let infoId=null;         // open plugin; null = picker
@@ -1400,13 +1414,20 @@ function infoMessage(text){
   return `<div style="margin:auto;color:var(--text2);font-size:15px;text-align:center">${escHtml(text)}</div>`;
 }
 async function refreshInfoPlugins(){
+  const revision=footerRevision,session=token;
   try{
     const r=await fetchT(`${API}/plugins`,{headers:authHeaders()});
     if(!r.ok)return;
-    infoAll=((await r.json()).plugins||[]).filter(p=>(p.enabled||p.always_on)&&p.configured);
+    const j=await r.json();
+    if(token!==session)return;
+    if(!footerSaving&&revision===footerRevision)footerIds=j.footer||[];
+    infoCatalog=j.plugins||[];
+    infoAll=infoCatalog.filter(p=>(p.enabled||p.always_on)&&p.configured);
     infoPlugins=infoAll.filter(p=>p.enabled);
   }catch(e){return;}
   document.getElementById('info-btn').style.display=infoPlugins.length?'':'none';
+  renderFooterEditBtn();
+  await refreshFooterIcons();
   if(currentSub!=='info')return;
   if(infoId&&!infoAll.some(p=>p.id===infoId)){
     if(infoId==='weather')renderInfoPlugin();else showSub('grid');
@@ -1416,19 +1437,24 @@ async function refreshInfoPlugins(){
   else renderInfoPicker();
 }
 function openInfo(){
+  footerEditing=false;
   if(infoPlugins.length===1){openInfoPlugin(infoPlugins[0].id);return;}
   infoId=null;
   showSub('info');
   renderInfoPicker();
 }
 function renderInfoPicker(){
-  document.querySelector('#sub-header span:last-child').textContent='Info';
+  const editing=footerEditing,shown=footerIds;
+  const tiles=editing?infoCatalog.filter(p=>infoPlugins.includes(p)||footerIds.includes(p.id)):infoPlugins;
+  document.querySelector('#sub-header span:last-child').textContent=editing?footerEditTitle(shown.length):'Info';
+  renderFooterEditBtn();
   document.getElementById('info-foot').innerHTML='';
-  const n=infoPlugins.length; // at most three rows, up to 15 screens
+  const n=tiles.length; // at most three rows, up to 15 screens
   document.getElementById('info-body').innerHTML=`<div style="display:grid;grid-template-columns:repeat(${n<=9?3:n<=12?4:5},1fr);grid-auto-rows:minmax(0,1fr);gap:10px;height:100%">${
-    infoPlugins.map(p=>`<button data-plugin="${escHtml(p.id)}" style="background:var(--bg2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px">${iconSpan(ICON_PATHS[p.icon]?p.icon:'info',30,'var(--cool)')}${escHtml(p.name)}</button>`).join('')}</div>`;
+    tiles.map(p=>`<button data-plugin="${escHtml(p.id)}" ${editing?`aria-pressed="${shown.includes(p.id)}" ${p.footer&&!footerSaving?'':'disabled'}`:''} style="position:relative;${editing&&shown.includes(p.id)?'background:var(--cool-bg);border-color:var(--cool);':'background:var(--bg2);'}${editing&&!p.footer?'opacity:.35;':''}display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px">${iconSpan(ICON_PATHS[p.icon]?p.icon:'info',30,'var(--cool)')}${escHtml(p.name)}${editing&&shown.includes(p.id)?`<span style="position:absolute;top:6px;right:10px;font-size:14px;font-weight:600;color:var(--cool)">${shown.indexOf(p.id)+1}</span>`:''}</button>`).join('')}</div>`;
 }
 function openInfoPlugin(id){
+  footerEditing=false;
   infoId=id;infoResult=null;
   showSub('info');
   renderInfoPlugin();
@@ -1483,10 +1509,97 @@ function fmtAge(secs){
   return m<2880?`${Math.floor(m/60)}h ago`:`${Math.floor(m/1440)}d ago`;
 }
 function stepInfo(dir){
+  if(footerEditing)return;
   const i=infoPlugins.findIndex(p=>p.id===infoId);
   if(i<0||infoPlugins.length<2)return;
   openInfoPlugin(infoPlugins[(i+dir+infoPlugins.length)%infoPlugins.length].id);
 }
+// ── Footer icons ─────────────────────────────────────────────
+// Up to 4 info screens between the weather and the clock, each with a short
+// live value from its view's brief(data,ctx). Chosen in the Info picker and
+// stored on the server, so a reflashed panel keeps them.
+// Measured at 800px with a "12:58 PM" clock: °C·°F leaves room for 3, else 4.
+let footerIds=[],footerEditing=false,footerSaving=0,footerRevision=0,footerError='';
+const footerData={}; // id → {fetched_at, data}
+function footerCap(){
+  const configured=tempUnit==='both'?3:4;
+  const width=document.getElementById('footer-icons').clientWidth;
+  return width?Math.min(configured,Math.max(0,Math.floor(width/48))):configured;
+}
+function footerShown(){
+  return footerIds.map(id=>infoPlugins.find(p=>p.id===id&&p.footer)).filter(Boolean).slice(0,footerCap());
+}
+async function refreshFooterIcons(){
+  await Promise.all(footerShown().map(async p=>{
+    try{
+      await loadInfoView(p.id);
+      const have=footerData[p.id];
+      if(!p.fetched_at){delete footerData[p.id];return;}
+      if(have&&have.fetched_at===p.fetched_at)return; // unchanged since last time
+      const r=await fetchT(`${API}/plugins/${p.id}/data`,{headers:authHeaders()});
+      if(r.ok){const j=await r.json();footerData[p.id]={fetched_at:j.fetched_at,data:j.data};}
+    }catch(e){/* footerValue rejects a cache entry whose timestamp does not match */}
+  }));
+  renderFooterIcons();
+}
+function footerValue(p){
+  const have=footerData[p.id],view=infoViews[p.id];
+  if(!have||have.fetched_at!==p.fetched_at||!have.data||!view||!view.brief)return'–';
+  try{return view.brief(have.data,infoCtx())||'–';}
+  catch(e){console.error(`footer icon ${p.id}`,e);return'–';}
+}
+function renderFooterIcons(){
+  document.getElementById('footer-icons').innerHTML=footerShown().map(p=>
+    `<div class="footer-icon" role="button" data-footer="${escHtml(p.id)}" aria-label="${escHtml(p.name)}"${p.error||p.stale?' style="opacity:.5"':''}>${iconSpan(ICON_PATHS[p.icon]?p.icon:'info',24,'var(--cool)')}<span>${escHtml(footerValue(p))}</span></div>`).join('');
+}
+function renderFooterEditBtn(){
+  const b=document.getElementById('footer-edit-btn');
+  // with a single screen Info skips the picker, so offer it there too
+  const show=currentSub==='info'&&(infoId===null||infoPlugins.length===1)&&infoPlugins.some(p=>p.footer);
+  b.style.display=show?'block':'none';
+  b.textContent=footerEditing?'Done':'Footer icons';
+}
+function footerEditTitle(n){
+  if(footerSaving)return'Saving…';
+  if(footerError)return footerError;
+  return `${n} of 4 saved · ${footerShown().length} shown · Tap to edit`;
+}
+async function toggleFooterIcon(id){
+  if(footerSaving)return;
+  const before=footerIds,session=token;
+  footerError='';
+  if(footerIds.includes(id))footerIds=footerIds.filter(x=>x!==id);
+  else if(footerIds.length<4)footerIds=[...footerIds,id];
+  else return;
+  footerSaving++;footerRevision++;
+  renderInfoPicker();renderFooterIcons();
+  try{
+    const r=await fetchT(`${API}/plugins/footer-icons`,{method:'POST',headers:authHeaders(),body:JSON.stringify({ids:footerIds})});
+    if(!r.ok)throw new Error(r.status===403?'Not saved: this PIN is view-only':'Not saved. Try again');
+    const j=await r.json();
+    if(token===session)footerIds=j.footer;
+  }catch(e){
+    if(token===session){footerIds=before;
+      footerError=/^Not saved/.test(e.message)?e.message:'Not saved. Try again';}
+  }
+  footerSaving--;footerRevision++;
+  if(token!==session)return;
+  if(footerEditing)renderInfoPicker();
+  await refreshFooterIcons();
+}
+document.getElementById('footer-edit-btn').addEventListener('click',e=>{
+  e.stopPropagation(); // the header itself goes back to the grid
+  touch();armIdleTimer(INFO_IDLE_SECONDS);
+  footerEditing=!footerEditing;footerError='';
+  infoId=null;
+  if(!footerEditing&&infoPlugins.length===1)openInfoPlugin(infoPlugins[0].id);
+  else renderInfoPicker();
+});
+document.getElementById('footer-icons').addEventListener('click',e=>{
+  const b=e.target.closest('[data-footer]');
+  if(b){touch();openInfoPlugin(b.dataset.footer);}
+});
+
 document.getElementById('info-btn').addEventListener('click',()=>{touch();openInfo();});
 {
   // Pointer events, not touch events: many USB touch panels report as a mouse.
@@ -1502,7 +1615,8 @@ document.getElementById('info-btn').addEventListener('click',()=>{touch();openIn
   });
   view.addEventListener('click',e=>{
     const b=e.target.closest('[data-plugin]');
-    if(b)openInfoPlugin(b.dataset.plugin);
+    if(!b)return;
+    if(footerEditing)toggleFooterIcon(b.dataset.plugin);else openInfoPlugin(b.dataset.plugin);
   });
 }
 

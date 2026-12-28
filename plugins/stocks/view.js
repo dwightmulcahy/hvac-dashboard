@@ -50,5 +50,13 @@
       </div>`;
   }
 
-  window.KioskPlugins.register("stocks", { render });
+  // the first symbol's change today
+  function brief(data) {
+    const q = data.quotes[0];
+    if (!q || q.error || q.previous === null) return null;
+    const pct = (q.price / q.previous - 1) * 100;
+    return `${pct >= 0.05 ? "+" : pct <= -0.05 ? "−" : ""}${Math.abs(pct).toFixed(1)}%`;
+  }
+
+  window.KioskPlugins.register("stocks", { render, brief });
 })();

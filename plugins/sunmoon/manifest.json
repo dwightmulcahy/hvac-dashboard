@@ -2,6 +2,7 @@
   "name": "Sun and moon",
   "icon": "moon",
   "description": "Sunrise, sunset, golden hour, moonrise, moonset and moon phase, calculated here for the weather location.",
+  "footer": true,
   "refresh_secs": 3600,
   "uses_weather_location": true,
   "settings": []

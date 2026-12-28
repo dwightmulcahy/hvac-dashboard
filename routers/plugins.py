@@ -8,6 +8,10 @@ import plugin_host
 router = APIRouter(prefix="/plugins", tags=["plugins"])
 
 
+class FooterIcons(BaseModel):
+    ids: list[str]
+
+
 class PluginUpdate(BaseModel):
     enabled: bool | None = None
     config: dict = {}
@@ -22,7 +26,18 @@ def _get(plugin_id: str) -> plugin_host.Plugin:
 
 @router.get("")
 async def list_plugins():
-    return {"plugins": [plugin_host.describe(p) for p in plugin_host.PLUGINS.values()]}
+    return {"plugins": [plugin_host.describe(p) for p in plugin_host.PLUGINS.values()],
+            "footer": plugin_host.footer_icons()}
+
+
+@router.post("/footer-icons")
+async def set_footer_icons(body: FooterIcons):
+    """Set from the kiosk itself, so operators may (auth_middleware)."""
+    try:
+        plugin_host.set_footer_icons(body.ids)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    return {"footer": plugin_host.footer_icons()}
 
 
 @router.get("/{plugin_id}/data")

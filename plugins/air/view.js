@@ -103,5 +103,11 @@
     );
   }
 
-  window.KioskPlugins.register("air", { render });
+  // on the scale picked on the screen
+  function brief(data, ctx) {
+    const h = data.hours.find((x) => x.t > ctx.now / 1000 - HOUR);
+    return h ? String(Math.round(h[scale])) : null;
+  }
+
+  window.KioskPlugins.register("air", { render, brief });
 })();

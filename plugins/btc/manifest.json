@@ -2,6 +2,7 @@
   "name": "Bitcoin",
   "icon": "bitcoin",
   "description": "BTC price and 24h / 7d / 30d charts from Coinbase (free, no key).",
+  "footer": true,
   "refresh_secs": 300,
   "settings": [
     {
