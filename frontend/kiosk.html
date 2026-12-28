@@ -59,9 +59,6 @@ button:active{opacity:0.7}
 .icon{display:inline-flex;flex-shrink:0}
 .footer-tappable{cursor:pointer}
 #away-banner{display:none;background:var(--amber);color:#111;font-size:13px;font-weight:600;text-align:center;padding:8px;cursor:pointer;flex-shrink:0}
-#weather-pop{position:absolute;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.6)}
-#weather-pop.open{display:flex}
-#weather-card{width:760px;height:440px;background:var(--bg2);border:0.5px solid var(--border);border-radius:14px;padding:14px 20px;display:flex;flex-direction:column;gap:12px;color:var(--text);font-variant-numeric:tabular-nums}
 .wx-row{display:grid;gap:4px;text-align:center}
 .wx-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--bg);border-radius:8px;padding:8px 2px}
 .wx-sub{color:var(--text2);font-size:12px}
@@ -127,8 +124,6 @@ button:active{opacity:0.7}
     </div>
   </div>
 
-  <div id="weather-pop" role="dialog" aria-label="Weather forecast"><div id="weather-card"></div></div>
-
 </div>
 
 <script>
@@ -165,7 +160,6 @@ const POLL_INTERVAL_MS=12000;
 
 let token=null,currentUser=null;
 let devices=[],settings={},schedules=[],rootInfo={},usageToday={},maintenanceItems=[];
-let weatherLocation='',weatherPopTimer=null;
 let weather=null; // GET /weather → Open-Meteo {temp_c, code, is_day, fetched_at}
 let lastUpdatedAt=null;
 let entered='',failedAttempts=0,lockoutUntil=0,lockoutTimer=null;
@@ -215,7 +209,6 @@ const ICON_PATHS={
   'waves':'<path d="M3 7c2 0 2 2 4.5 2S10 7 12 7s2 2 4.5 2S19 7 21 7M3 12c2 0 2 2 4.5 2s2.5-2 4.5-2s2 2 4.5 2s2.5-2 4.5-2M3 17c2 0 2 2 4.5 2s2.5-2 4.5-2s2 2 4.5 2s2.5-2 4.5-2"/>',
   'chart-line':'<path d="M4 19h16M4 15l5-5l4 3l7-8M20 9V5h-4"/>',
   'info':'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
-  'x':'<path d="M6 6l12 12M18 6L6 18"/>',
   'droplet':'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   'exchange':'<path d="M4 8h15M15 4l4 4l-4 4M20 16H5M9 12l-4 4l4 4"/>',
   'wind':'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
@@ -331,99 +324,11 @@ function fmtOutdoorShort(){
   const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
   return fmtTempCompact(avg);
 }
-// ── Weather popup (tap the footer outdoor area) ────────────────
-// Open-Meteo forecast times are local to the configured location
-// ("YYYY-MM-DDTHH:MM", no offset) — read the digits, don't let Date
-// shift them through the kiosk's own timezone.
-function wxHour(t){
-  const h=parseInt(String(t).slice(11,13),10);
-  if(isNaN(h))return'';
-  return new Date(2000,0,1,h).toLocaleTimeString(undefined,{hour:'numeric'});
-}
-function wxClock(t){
-  const h=parseInt(String(t).slice(11,13),10),m=parseInt(String(t).slice(14,16),10);
-  if(isNaN(h)||isNaN(m))return'—';
-  return new Date(2000,0,1,h,m).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
-}
-function wxDay(d,i){
-  if(i===0)return'Today';
-  const [y,mo,da]=String(d).split('-').map(Number);
-  if(!y||!mo||!da)return'';
-  return new Date(y,mo-1,da).toLocaleDateString(undefined,{weekday:'short'});
-}
 function fmtWind(kmh){
   if(kmh==null)return'—';
   return tempUnit==='F'?`${Math.round(kmh/1.609)} mph`:`${Math.round(kmh)} km/h`;
 }
-function fmtPrecip(p){return p!=null&&p>=10?`${Math.round(p)}%`:'';}
-function weatherPopOpen(){return document.getElementById('weather-pop').classList.contains('open');}
-function armWeatherPopTimer(){
-  clearTimeout(weatherPopTimer);
-  weatherPopTimer=setTimeout(closeWeatherPopup,INFO_IDLE_SECONDS*1000);
-}
-function openWeatherPopup(){
-  renderWeatherPopup();
-  document.getElementById('weather-pop').classList.add('open');
-  armWeatherPopTimer();
-}
-function closeWeatherPopup(){
-  clearTimeout(weatherPopTimer);weatherPopTimer=null;
-  const el=document.getElementById('weather-pop');if(el)el.classList.remove('open');
-}
-function renderWeatherPopup(){
-  const card=document.getElementById('weather-card');
-  const close=`<span data-act="wx-close" class="icon" role="button" aria-label="Close" style="color:var(--text2);cursor:pointer;padding:4px">${svgIcon('x',22)}</span>`;
-  const w=weather;
-  if(!w||w.temp_c==null){
-    card.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:500">Weather</span>${close}</div>
-      <div style="flex:1;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--text2);font-size:15px;line-height:1.6">No forecast yet.<br>Set a location in the dashboard: Settings → General → LOCATION.</div>`;
-    return;
-  }
-  const wi=weatherIcon(w.code,w.is_day)||['cloud','var(--text2)',''];
-  const fetched=Date.parse(w.fetched_at+(/Z|[+-]\d\d:?\d\d$/.test(w.fetched_at||'')?'':'Z'));
-  const ago=isNaN(fetched)?'':`updated ${fmtAgo(new Date(fetched))}`;
-  const stale=!weatherFresh();
-  const daily=w.daily||[],hourly=w.hourly||[];
-  const today=daily[0]||{};
-  const stat=(icon,label,val)=>`<div style="display:flex;align-items:center;gap:8px"><span class="icon" style="color:var(--text3)">${svgIcon(icon,16)}</span><span class="wx-sub">${label}</span><span style="font-size:14px;white-space:nowrap;margin-left:auto">${val}</span></div>`;
-  const hourCells=hourly.map(h=>{
-    const hi=weatherIcon(h.code,h.is_day)||['cloud','var(--text2)'];
-    return `<div class="wx-cell"><span class="wx-sub">${wxHour(h.time)}</span>${iconSpan(hi[0],22,hi[1])}<span style="font-size:13px">${fmtTempCompact(h.temp_c)}</span><span class="wx-pop">${fmtPrecip(h.precip_prob)}</span></div>`;
-  }).join('');
-  const dayCells=daily.map((d,i)=>{
-    const di=weatherIcon(d.code,true)||['cloud','var(--text2)'];
-    return `<div class="wx-cell"><span class="wx-sub" style="color:var(--text)">${wxDay(d.time,i)}</span>${iconSpan(di[0],26,di[1])}<span style="font-size:13px">${fmtTempCompact(d.max_c)}</span><span class="wx-sub">${fmtTempCompact(d.min_c)}</span><span class="wx-pop">${fmtPrecip(d.precip_prob)}</span></div>`;
-  }).join('');
-  card.innerHTML=`
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <span style="font-size:16px;font-weight:500">${escHtml(weatherLocation||'Weather')}</span>
-      <div style="display:flex;align-items:center;gap:10px"><span class="wx-sub" style="color:${stale?'var(--warn)':'var(--text3)'}">${ago}</span>${close}</div>
-    </div>
-    <div style="display:flex;align-items:center;gap:28px">
-      <div style="display:flex;align-items:center;gap:14px">
-        ${iconSpan(wi[0],64,wi[1])}
-        <div style="display:flex;flex-direction:column;gap:4px">
-          <span data-wx="temp" style="font-size:44px;font-weight:600;line-height:1">${fmtTempCompact(w.temp_c)}</span>
-          <span class="wx-sub" style="font-size:14px">${wi[2]}</span>
-          ${today.max_c!=null?`<span class="wx-sub" style="white-space:nowrap">H ${fmtTempCompact(today.max_c)} · L ${fmtTempCompact(today.min_c)}</span>`:''}
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:auto auto;gap:6px 28px;margin-left:auto">
-        ${stat('sun','Feels like',w.feels_c!=null?fmtTempCompact(w.feels_c):'—')}
-        ${stat('droplet','Humidity',w.humidity!=null?`${Math.round(w.humidity)}%`:'—')}
-        ${stat('wind','Wind',fmtWind(w.wind_kmh))}
-        ${stat('sunrise','Sun',today.sunrise?`${wxClock(today.sunrise)} – ${wxClock(today.sunset)}`:'—')}
-      </div>
-    </div>
-    ${hourCells?`<div data-wx="hourly" class="wx-row" style="grid-template-columns:repeat(${hourly.length},1fr)">${hourCells}</div>`:''}
-    ${dayCells?`<div data-wx="daily" class="wx-row" style="grid-template-columns:repeat(${daily.length},1fr);flex:1">${dayCells}</div>`:''}`;
-}
-document.getElementById('footer-outdoor').addEventListener('click',()=>{touch();openWeatherPopup();});
-document.getElementById('weather-pop').addEventListener('click',e=>{
-  touch();
-  if(e.target.id==='weather-pop'||e.target.closest('[data-act="wx-close"]'))closeWeatherPopup();
-  else armWeatherPopTimer();
-});
+document.getElementById('footer-outdoor').addEventListener('click',()=>{touch();openInfoPlugin('weather');});
 
 function fmtOnTime(m){
   if(!m||m<=0)return'';
@@ -598,8 +503,7 @@ async function unlock(){
 async function relock(){
   try{await fetchT(`${API}/auth/logout`,{method:'POST',headers:authHeaders()});}catch(e){}
   token=null;currentUser=null;openDeviceHost=null;
-  infoPlugins=[];infoId=null;
-  closeWeatherPopup();
+  infoPlugins=[];infoAll=[];infoId=null;
   stopPolling();
   clearIdleTimer();clearMainIdleTimer();
   clearInterval(saverMoveTimer);saverMoveTimer=null;
@@ -633,7 +537,6 @@ function moveSaverContent(){
   el.style.top=Math.floor(Math.random()*maxTop)+'px';
 }
 function showScreensaver(){
-  closeWeatherPopup();
   clearIdleTimer();clearMainIdleTimer();stopPolling();
   const online=devices.filter(d=>!d._stale).length;
   document.getElementById('saver-sub').textContent=`outdoor ${fmtOutdoorShort()} · ${online}/${devices.length} online`;
@@ -779,7 +682,7 @@ async function _refreshAllImpl(){
     }catch(e){}
     try{
       const wr=await fetchT(`${API}/weather`,{headers:authHeaders()});
-      if(wr.ok){const wj=await wr.json();weather=wj.weather||null;weatherLocation=wj.location_name||'';}
+      if(wr.ok){const wj=await wr.json();weather=wj.weather||null;}
     }catch(e){}
     await refreshInfoPlugins();
     consecutiveFailures=0;
@@ -804,7 +707,6 @@ function renderAll(){
   renderMaintenanceBtn();
   renderFooter();
   if(currentSub==='detail'&&openDeviceHost)renderDetail(openDeviceHost);
-  if(weatherPopOpen())renderWeatherPopup();
   if(currentSub==='schedules')renderSchedulesView();
   if(currentSub==='devices')renderDevicesView();
   if(currentSub==='maintenance')renderMaintenanceView();
@@ -1471,7 +1373,8 @@ function renderFooter(){
 // GET /plugins lists them; each one's /plugins/<id>/view.js is loaded on
 // first open and calls KioskPlugins.register(id,{render(el,data,ctx)}).
 // A view that fails to load or throws only breaks its own screen.
-let infoPlugins=[];      // enabled + configured
+let infoPlugins=[];      // enabled + configured: in the picker and swipe order
+let infoAll=[];          // plus always-on ones unticked in Settings (weather)
 let infoId=null;         // open plugin; null = picker
 let infoResult=null;     // last GET /plugins/<id>/data for infoId
 const infoViews={},infoLoading={};
@@ -1488,6 +1391,11 @@ function loadInfoView(id){
   }).catch(e=>{delete infoLoading[id];throw e;}); // let the next open retry
   return infoLoading[id];
 }
+// What every view gets besides its data (docs/PLUGINS.md)
+function infoCtx(){
+  return{now:Date.now(),imperial:tempUnit==='F',esc:escHtml,message:infoMessage,
+    temp:fmtTempCompact,wind:fmtWind,icon:iconSpan,weatherIcon};
+}
 function infoMessage(text){
   return `<div style="margin:auto;color:var(--text2);font-size:15px;text-align:center">${escHtml(text)}</div>`;
 }
@@ -1495,11 +1403,15 @@ async function refreshInfoPlugins(){
   try{
     const r=await fetchT(`${API}/plugins`,{headers:authHeaders()});
     if(!r.ok)return;
-    infoPlugins=((await r.json()).plugins||[]).filter(p=>p.enabled&&p.configured);
+    infoAll=((await r.json()).plugins||[]).filter(p=>(p.enabled||p.always_on)&&p.configured);
+    infoPlugins=infoAll.filter(p=>p.enabled);
   }catch(e){return;}
   document.getElementById('info-btn').style.display=infoPlugins.length?'':'none';
   if(currentSub!=='info')return;
-  if(infoId&&!infoPlugins.some(p=>p.id===infoId)){showSub('grid');return;}
+  if(infoId&&!infoAll.some(p=>p.id===infoId)){
+    if(infoId==='weather')renderInfoPlugin();else showSub('grid');
+    return;
+  }
   if(infoId)await fetchInfoData(infoId);
   else renderInfoPicker();
 }
@@ -1536,8 +1448,15 @@ async function fetchInfoData(id){
   renderInfoPlugin(viewError);
 }
 function renderInfoPlugin(viewError){
-  const p=infoPlugins.find(x=>x.id===infoId);
-  if(!p)return;
+  const p=infoAll.find(x=>x.id===infoId);
+  if(!p){
+    // the footer opens weather before a location is set
+    if(infoId!=='weather')return;
+    document.querySelector('#sub-header span:last-child').textContent='Weather';
+    document.getElementById('info-foot').innerHTML='';
+    document.getElementById('info-body').innerHTML=infoMessage('No forecast yet. Set a location in the dashboard: Settings → General → LOCATION.');
+    return;
+  }
   document.querySelector('#sub-header span:last-child').textContent=p.name;
   const body=document.getElementById('info-body'),r=infoResult;
   if(viewError)body.innerHTML=infoMessage(`${p.name} couldn't be loaded.`);
@@ -1545,7 +1464,7 @@ function renderInfoPlugin(viewError){
   else if(!r.data)body.innerHTML=infoMessage(r.error);
   else{
     try{
-      infoViews[p.id].render(body,r.data,{now:Date.now(),imperial:tempUnit==='F',esc:escHtml,message:infoMessage});
+      infoViews[p.id].render(body,r.data,infoCtx());
     }catch(e){
       console.error(`info screen ${p.id}`,e);
       body.innerHTML=infoMessage(`${p.name} couldn't be displayed.`);
@@ -1555,7 +1474,7 @@ function renderInfoPlugin(viewError){
   const late=r&&r.data&&(r.error||r.stale);
   document.getElementById('info-foot').innerHTML=
     `<span style="white-space:nowrap${late?';color:var(--warn)':''}">${late?'⚠ ':''}${age}${late&&r.error?` · ${escHtml(r.error)}`:''}</span>`+
-    `<span>${infoPlugins.length>1?infoPlugins.map(x=>`<i class="info-dot${x.id===p.id?' on':''}"></i>`).join(''):''}</span><span></span>`;
+    `<span>${infoPlugins.length>1&&infoPlugins.includes(p)?infoPlugins.map(x=>`<i class="info-dot${x.id===p.id?' on':''}"></i>`).join(''):''}</span><span></span>`;
 }
 function fmtAge(secs){
   const m=Math.max(0,Math.floor(secs/60));

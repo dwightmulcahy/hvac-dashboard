@@ -23,8 +23,10 @@ async def update_settings(settings: dict):
     prev_loc = [_state["settings"].get(k) for k in loc_keys]
     _state["settings"].update(settings)
     if [_state["settings"].get(k) for k in loc_keys] != prev_loc:
-        plugin_host.weather_location_changed()
+        _state["weather"] = None
+        plugin_host.weather_location_changed()  # discard previous-location data immediately
         await _fetch_weather()
+        plugin_host.weather_location_changed()  # after: the weather screen reads the new forecast
     new_verbose = _state["settings"].get("verbose_logging", False)
     if new_verbose != prev_verbose:
         _add_log(f"Verbose logging {'enabled' if new_verbose else 'disabled'}", "info")
@@ -38,10 +40,14 @@ async def get_weather():
     """Outdoor conditions from Open-Meteo (refreshed by the worker every
     WEATHER_INTERVAL_SECS). weather is null until a location is set."""
     s = _state["settings"]
+    loc = _weather_location()
+    weather = _state.get("weather")
+    if loc is None or weather is None or (weather.get("lat"), weather.get("lon")) != loc:
+        weather = None
     return {
-        "configured": _weather_location() is not None,
+        "configured": loc is not None,
         "location_name": s.get("weather_location_name", ""),
-        "weather": _state.get("weather"),
+        "weather": weather,
     }
 
 

@@ -105,11 +105,13 @@ def _fetch_config(p: Plugin) -> dict:
     cfg = dict(_values(p))
     if source := PLUGINS.get(p.manifest.get("fallback_location_from")):
         cfg["fallback_location"] = _values(source).get("location")
-    if p.manifest.get("uses_weather_location"):
+    if p.manifest.get("uses_weather_location") or p.manifest.get("uses_weather"):
         s = _state["settings"]
         lat, lon = s.get("weather_lat"), s.get("weather_lon")
         cfg["weather_location"] = None if lat in (None, "") or lon in (None, "") else {
             "lat": float(lat), "lon": float(lon), "name": s.get("weather_location_name", "")}
+    if p.manifest.get("uses_weather"):
+        cfg["weather"] = _state.get("weather")
     if p.manifest.get("uses_usage"):
         # the live objects, not copies: plugins must only read them
         cfg["usage"], cfg["settings"] = _state["usage"], _state["settings"]
@@ -118,16 +120,24 @@ def _fetch_config(p: Plugin) -> dict:
 
 def _enabled(p: Plugin) -> bool:
     # nothing to fill in = nothing says the owner wants it, so it starts off
-    return _config.get(p.id, {}).get("enabled", any(f.get("required") for f in p.fields))
+    default = _always_on(p) or any(f.get("required") for f in p.fields)
+    return _config.get(p.id, {}).get("enabled", default)
+
+
+def _always_on(p: Plugin) -> bool:
+    """Keeps fetching when unticked, because the kiosk opens it another way too."""
+    return bool(p.manifest.get("always_on"))
 
 
 def is_configured(p: Plugin) -> bool:
+    if p.manifest.get("uses_weather") and _fetch_config(p)["weather_location"] is None:
+        return False
     values = _values(p)
     return all(values.get(f["key"]) is not None for f in p.fields if f.get("required"))
 
 
 def is_active(p: Plugin) -> bool:
-    return _enabled(p) and is_configured(p)
+    return (_enabled(p) or _always_on(p)) and is_configured(p)
 
 
 def _clean(field: dict, value):
@@ -183,7 +193,7 @@ def _reset(p: Plugin):
 def weather_location_changed():
     """Refetch the plugins that use it. Called by PUT /settings."""
     for p in PLUGINS.values():
-        if p.manifest.get("uses_weather_location"):
+        if p.manifest.get("uses_weather_location") or p.manifest.get("uses_weather"):
             _reset(p)
             p.wake.set()
 
@@ -192,9 +202,10 @@ def weather_location_changed():
 
 def status(p: Plugin) -> dict:
     fetched = p.fetched_at
+    max_age = p.manifest.get("stale_secs") or p.interval + p.refresh_secs
     return {
         "fetched_at": datetime.datetime.fromtimestamp(fetched, datetime.UTC).isoformat() if fetched else None,
-        "stale": fetched is not None and time.time() - fetched > p.interval + p.refresh_secs,
+        "stale": fetched is not None and time.time() - fetched > max_age,
         "error": p.error,
     }
 
@@ -213,6 +224,7 @@ def describe(p: Plugin) -> dict:
             for f in p.fields
         },
         "enabled": _enabled(p),
+        "always_on": _always_on(p),
         "configured": is_configured(p),
         **status(p),
     }
@@ -254,7 +266,9 @@ async def refresh(p: Plugin):
         return
     if p.failures:
         _add_log(f"{p.manifest['name']} info screen: updating again", "ok")
-    p.data, p.fetched_at, p.error, p.failures = data, time.time(), None, 0
+    # a plugin passing on older data says when that was fetched
+    fetched_at = data.pop("fetched_at", None) or time.time()
+    p.data, p.fetched_at, p.error, p.failures = data, fetched_at, None, 0
     p.interval = p.next_refresh(datetime.datetime.now(datetime.UTC)) if p.next_refresh else p.refresh_secs
 
 

@@ -13,6 +13,7 @@ const { JSDOM } = require("jsdom");
 
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "frontend", "kiosk.html"), "utf8");
+const weatherView = fs.readFileSync(path.join(root, "plugins", "weather", "view.js"), "utf8");
 const tidesView = fs.readFileSync(path.join(root, "plugins", "tides", "view.js"), "utf8");
 
 async function waitFor(fn, ms = 5000) {
@@ -69,6 +70,7 @@ async function boot(plugins, results) {
       const id = s.src.match(/plugins\/(\w+)\/view\.js$/)[1];
       if (id === "missing") return s.onerror();
       if (id === "tides") window.eval(tidesView);
+      if (id === "weather") window.eval(weatherView);
       if (id === "broken")
         window.KioskPlugins.register("broken", {
           render() {
@@ -152,6 +154,51 @@ test("expired forecast says so instead of drawing old data", async () => {
   });
   click($("#info-btn"));
   await waitFor(() => /run out/.test($("#info-body").textContent));
+  window.close();
+});
+
+const forecast = {
+  temp_c: 27, code: 1, is_day: true, feels_c: 29.4, humidity: 78, wind_kmh: 12.5, location: "San José",
+  hourly: Array.from({ length: 12 }, (_, i) => ({
+    time: `2026-12-03T${String(8 + i).padStart(2, "0")}:00`, temp_c: 22 + i, code: 61, is_day: true, precip_prob: i ? 0 : 40,
+  })),
+  daily: Array.from({ length: 7 }, (_, i) => ({
+    time: `2026-12-0${3 + i}`, code: 0, max_c: 31, min_c: 21.5, precip_prob: 80,
+    sunrise: "2026-12-03T05:45", sunset: "2026-12-03T17:22",
+  })),
+};
+
+test("footer weather opens the Weather screen, even when it's hidden from the picker", async () => {
+  const hidden = plugin("weather", { name: "Weather", enabled: false, always_on: true });
+  const { window, $, click } = await boot([hidden, plugin("tides"), plugin("broken")], { weather: fresh(forecast) });
+  click($("#info-btn"));
+  assert.equal(window.document.querySelectorAll("[data-plugin]").length, 2);
+  click($("#footer-outdoor"));
+  await waitFor(() => $('[data-wx="temp"]'));
+  assert.equal($("#sub-header span:last-child").textContent, "Weather");
+  assert.equal($('[data-wx="temp"]').textContent, window.fmtTempCompact(27));
+  assert.equal($('[data-wx="hourly"]').children.length, 12);
+  assert.match($('[data-wx="hourly"]').children[0].textContent, /^8 AM.*40%$/); // the forecast's own digits
+  const days = $('[data-wx="daily"]').children;
+  assert.equal(days.length, 7);
+  assert.match(days[0].textContent, /Today[^]*80%/);
+  assert.equal(days[1].firstElementChild.textContent, "Fri");
+  assert.match($("#info-body").textContent, /78%/);
+  assert.match($("#info-body").textContent, /13 km\/h/);
+  assert.equal(window.document.querySelectorAll(".info-dot").length, 0);
+  await window.refreshAll();
+  assert.equal($("#info-view").style.display, "flex"); // stays open
+  window.close();
+});
+
+test("footer weather without a location explains how to set one", async () => {
+  const { window, $, click } = await boot([plugin("weather", { configured: false, always_on: true })], {});
+  assert.equal($("#info-btn").style.display, "none");
+  click($("#footer-outdoor"));
+  await window.refreshAll();
+  assert.match($("#info-body").textContent, /Set a location/);
+  click($("#sub-header"));
+  assert.equal($("#info-view").style.display, "none");
   window.close();
 });
 

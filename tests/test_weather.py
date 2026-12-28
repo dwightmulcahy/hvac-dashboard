@@ -177,3 +177,23 @@ async def test_fetch_weather_null_hourly_value_kept_as_none(worker_module, mocke
     worker_module._state["settings"].update(weather_lat=10.3, weather_lon=-85.8)
     w = await worker_module._fetch_weather()
     assert len(w["hourly"]) == 1 and w["hourly"][0]["precip_prob"] is None
+
+
+def test_failed_location_change_never_returns_previous_forecast(client, auth_headers, mocker):
+    _patch_get(mocker, _Resp(CURRENT))
+    client.put("/settings", headers=auth_headers, json={"weather_lat": 10, "weather_lon": -85})
+    assert client.get("/weather", headers=auth_headers).json()["weather"] is not None
+    _patch_get(mocker, exc=httpx.ConnectError("down"))
+    client.put("/settings", headers=auth_headers, json={"weather_lat": 11, "weather_lon": -86})
+    assert client.get("/weather", headers=auth_headers).json()["weather"] is None
+
+
+async def test_in_flight_forecast_cannot_replace_new_location(worker_module, mocker):
+    async def fake_get(self, url, *a, **kw):
+        worker_module._state["settings"].update(weather_lat=11, weather_lon=-86)
+        return _Resp(CURRENT)
+
+    mocker.patch.object(httpx.AsyncClient, "get", fake_get)
+    worker_module._state["settings"].update(weather_lat=10, weather_lon=-85)
+    assert await worker_module._fetch_weather() is None
+    assert worker_module._state.get("weather") is None

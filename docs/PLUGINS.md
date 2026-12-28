@@ -40,6 +40,10 @@ changes.
 Set `uses_usage: true` to get the dashboard's usage history as `cfg["usage"]` and
 its settings as `cfg["settings"]`. Both are live: read, never modify.
 
+Three keys exist for the weather screen: `uses_weather: true` passes the
+dashboard's forecast as `cfg["weather"]`, `always_on: true` keeps a plugin
+fetching while unticked, and `stale_secs` sets when its data counts as old.
+
 **fetch(cfg, http)**: `http` is an `httpx.AsyncClient`. Raise
 `plugins.PluginError("…")` for a message to show on the kiosk; anything else
 becomes a generic message. Send API keys in headers, not the URL, because httpx
@@ -51,8 +55,8 @@ instead of `refresh_secs`. `now` is an aware UTC datetime. `plugins/stocks/` use
 it to pause while the market is closed.
 
 **render(el, data, ctx)**: draws into `el` (760×296). Called on open and about
-every 12 s. `ctx` = `{now, imperial, esc, message}`. Escape outside text with
-`ctx.esc()`. Don't make network calls.
+every 12 s. `ctx` = `{now, imperial, esc, message, temp, wind, icon,
+weatherIcon}`. Escape outside text with `ctx.esc()`. Don't make network calls.
 
 ## Behavior
 
