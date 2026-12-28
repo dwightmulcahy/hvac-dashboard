@@ -181,3 +181,13 @@ test("picker, swipe, and a broken or missing view stays contained", async () => 
   await waitFor(() => $('[data-tide="level"]'));
   window.close();
 });
+
+test("picker keeps to three rows as screens are added", async () => {
+  for (const [count, columns] of [[4, 3], [9, 3], [10, 4], [12, 4], [13, 5]]) {
+    const { window, $, click } = await boot(Array.from({ length: count }, (_, i) => plugin(`p${i}`)), {});
+    click($("#info-btn"));
+    assert.ok(count / columns <= 3);
+    assert.ok($("#info-body").innerHTML.includes(`repeat(${columns},`), `${count} screens`);
+    window.close();
+  }
+});

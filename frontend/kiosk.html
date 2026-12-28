@@ -1512,7 +1512,8 @@ function openInfo(){
 function renderInfoPicker(){
   document.querySelector('#sub-header span:last-child').textContent='Info';
   document.getElementById('info-foot').innerHTML='';
-  document.getElementById('info-body').innerHTML=`<div style="display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:minmax(90px,1fr);gap:10px;height:100%">${
+  const n=infoPlugins.length; // at most three rows, up to 15 screens
+  document.getElementById('info-body').innerHTML=`<div style="display:grid;grid-template-columns:repeat(${n<=9?3:n<=12?4:5},1fr);grid-auto-rows:minmax(0,1fr);gap:10px;height:100%">${
     infoPlugins.map(p=>`<button data-plugin="${escHtml(p.id)}" style="background:var(--bg2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px">${iconSpan(ICON_PATHS[p.icon]?p.icon:'info',30,'var(--cool)')}${escHtml(p.name)}</button>`).join('')}</div>`;
 }
 function openInfoPlugin(id){
