@@ -23,8 +23,8 @@ async def update_settings(settings: dict):
     prev_loc = [_state["settings"].get(k) for k in loc_keys]
     _state["settings"].update(settings)
     if [_state["settings"].get(k) for k in loc_keys] != prev_loc:
-        plugin_host.weather_location_changed()
         await _fetch_weather()
+        plugin_host.weather_location_changed()  # after: the weather screen reads the new forecast
     new_verbose = _state["settings"].get("verbose_logging", False)
     if new_verbose != prev_verbose:
         _add_log(f"Verbose logging {'enabled' if new_verbose else 'disabled'}", "info")

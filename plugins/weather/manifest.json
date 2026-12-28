@@ -1,0 +1,10 @@
+{
+  "name": "Weather",
+  "icon": "cloud-sun",
+  "description": "Current conditions, next hours and 7-day forecast for the weather location (General tab). Unticked, it leaves the Info list but still opens from the kiosk footer.",
+  "refresh_secs": 60,
+  "stale_secs": 7200,
+  "uses_weather": true,
+  "always_on": true,
+  "settings": []
+}
