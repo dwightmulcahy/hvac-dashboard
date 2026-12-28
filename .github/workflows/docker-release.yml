@@ -179,7 +179,7 @@ jobs:
           exit-code: "1"
 
       - name: Build and push Docker image
-        uses: dwightmulcahy/repo-template/.github/actions/docker-publish@c9e387790ca3dc0a8e22e506565c99fb47377f40
+        uses: dwightmulcahy/repo-template/.github/actions/docker-publish@87adf3aabb4352cdacbad26f5030e9caf272676d
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -204,14 +204,14 @@ jobs:
       # needs to know about a custom `improvement:` commit type this
       # project uses alongside the standard conventional-commit ones).
       - name: Generate conventional release notes
-        uses: dwightmulcahy/repo-template/.github/actions/release-notes@c9e387790ca3dc0a8e22e506565c99fb47377f40
+        uses: dwightmulcahy/repo-template/.github/actions/release-notes@87adf3aabb4352cdacbad26f5030e9caf272676d
         with:
           tag: ${{ github.ref_name }}
           project-name: "HVAC Dashboard"
           image: "dwightmulcahy/hvac-dashboard"
           output: "release-notes.md"
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: ${{ steps.version.outputs.version }}
           name: ${{ steps.version.outputs.version }}
