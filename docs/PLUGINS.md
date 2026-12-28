@@ -61,4 +61,10 @@ every 12 s. `ctx` = `{now, imperial, esc, message}`. Escape outside text with
   and the last good data stays up with a warning.
 - Settings are in `plugins.json` next to the state file (override:
   `PLUGINS_FILE`). They are **not** in `/backup`, because they can hold keys.
+- `fallback_location_from: "tides"` in a manifest passes that plugin's location as
+  `cfg["fallback_location"]`, and refetches when it changes (see `plugins/surf/`).
 - Fetched data is in memory only and is refetched on restart.
+
+Surf forecasts use [Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api)
+and its automatically selected models (Météo-France/Copernicus Marine, ECMWF,
+NOAA and DWD as applicable). Offshore estimates are not for navigation.

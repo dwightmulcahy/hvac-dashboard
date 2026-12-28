@@ -103,6 +103,8 @@ def _fetch_config(p: Plugin) -> dict:
     """What fetch() receives: saved settings, plus the dashboard's weather
     location for plugins whose manifest asks for it."""
     cfg = dict(_values(p))
+    if source := PLUGINS.get(p.manifest.get("fallback_location_from")):
+        cfg["fallback_location"] = _values(source).get("location")
     if p.manifest.get("uses_weather_location"):
         s = _state["settings"]
         lat, lon = s.get("weather_lat"), s.get("weather_lon")
@@ -165,6 +167,10 @@ def update(p: Plugin, enabled: bool | None, values: dict):
     _save_config()
     if new != old:
         _reset(p)
+        for other in PLUGINS.values():
+            if other.manifest.get("fallback_location_from") == p.id:
+                _reset(other)
+                other.wake.set()
     p.wake.set()
 
 
