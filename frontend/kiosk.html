@@ -49,13 +49,18 @@ button:active{opacity:0.7}
 #footer-clock{font-size:85cqh;line-height:1;font-weight:600;color:var(--text)}
 /* min-width:0 keeps a wide icon from pushing the clock off centre */
 #footer-left{display:flex;align-items:center;width:100%;height:100%;min-width:0}
-#footer-icons{flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:space-evenly;gap:4px;padding:0 2px;overflow:hidden}
-.footer-icon{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:1 1 0;min-width:44px;height:100%;line-height:1;cursor:pointer;color:var(--text2)}
-.footer-icon svg{width:36cqh;height:36cqh}
-.footer-icon span:last-child{font-size:max(11px,17.5cqh);font-weight:500;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#footer-icons{flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:space-evenly;gap:3px;padding:0 5px 0 4px;overflow:hidden}
+.footer-icon{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:1 1 0;min-width:44px;height:100%;line-height:1;cursor:pointer;color:var(--text2)}
+.footer-glyph{display:flex;align-items:center;gap:1cqh;line-height:0}
+/* same icon size as the weather beside it */
+.footer-glyph svg{width:42cqh;height:42cqh;stroke-width:2.3}
+.footer-glyph .trend{line-height:0}
+.footer-glyph .trend svg{width:17cqh;height:23cqh;stroke:none;fill:currentColor}
+.footer-value{font-size:max(11px,29cqh);font-weight:600;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums;line-height:34cqh;letter-spacing:-0.02em}
+.footer-icon:first-child:nth-last-child(n+4) .footer-value,.footer-icon:first-child:nth-last-child(n+4)~.footer-icon .footer-value{font-size:max(11px,25cqh)}
 #footer-edit-btn{position:absolute;right:16px;top:6px;height:32px;padding:0 14px;font-size:13px;display:none}
 #footer-outdoor{flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1;color:var(--text2)}
-#footer-outdoor-temp{font-size:max(12px,34cqh);font-weight:500}
+#footer-outdoor-temp{font-size:max(12px,34cqh);font-weight:600;color:var(--text);letter-spacing:-0.02em}
 #footer-outdoor-icon svg{width:42cqh;height:42cqh}
 #footer-meta #away-btn svg,#footer-meta #vacation-btn svg{width:75cqh;height:75cqh}
 #footer-meta>:first-child{justify-self:start}
@@ -215,11 +220,15 @@ const ICON_PATHS={
   'snow':'<path d="M7 14a4 4 0 0 1-.35-7.98a5.5 5.5 0 0 1 10.6 1.3A3.3 3.3 0 0 1 16.7 14z"/><path d="M8 17v4M6.3 18l3.4 2M6.3 20l3.4-2M16 17v4M14.3 18l3.4 2M14.3 20l3.4-2"/>',
   'storm':'<path d="M7 14a4 4 0 0 1-.35-7.98a5.5 5.5 0 0 1 10.6 1.3A3.3 3.3 0 0 1 16.7 14z"/><path d="M13 15l-2.5 3.5h3l-2.5 3.5"/>',
   'waves':'<path d="M3 7c2 0 2 2 4.5 2S10 7 12 7s2 2 4.5 2S19 7 21 7M3 12c2 0 2 2 4.5 2s2.5-2 4.5-2s2 2 4.5 2s2.5-2 4.5-2M3 17c2 0 2 2 4.5 2s2.5-2 4.5-2s2 2 4.5 2s2.5-2 4.5-2"/>',
+  'chart-line-down':'<path d="M4 19h16M4 6l5 5l4-3l7 7M20 11v4h-4"/>',
+  'chart-line-flat':'<path d="M4 19h16M4 11h16M17 8l3 3l-3 3"/>',
+  'seismic-flat':'<path d="M3 12h6l1.500-2l2 4l1.500-2h7"/>',
   'chart-line':'<path d="M4 19h16M4 15l5-5l4 3l7-8M20 9V5h-4"/>',
   'info':'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
   'droplet':'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   'exchange':'<path d="M4 8h15M15 4l4 4l-4 4M20 16H5M9 12l-4 4l4 4"/>',
   'wind':'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
+  'sunset':'<path d="M12 8V3M9 5l3 3l3-3M3 18h18M6.3 14.3l-1-1M17.7 14.3l1-1M7 18a5 5 0 0 1 10 0M4 21h16"/>',
   'sunrise':'<path d="M12 3v5M9 6l3-3l3 3M3 18h18M6.3 14.3l-1-1M17.7 14.3l1-1M7 18a5 5 0 0 1 10 0M4 21h16"/>',
   'wrench':'<path d="M14.7 6.3a4 4 0 0 0-5.4 4.9L4 16.5V20h3.5l5.3-5.3a4 4 0 0 0 4.9-5.4l-2.8 2.8-2-2z"/>'
 };
@@ -718,6 +727,7 @@ function renderAll(){
   renderAwayBtn();
   renderMaintenanceBtn();
   renderFooter();
+  renderOutdoor(); // before the icons: its width decides how many fit
   renderFooterIcons();
   if(currentSub==='detail'&&openDeviceHost)renderDetail(openDeviceHost);
   if(currentSub==='schedules')renderSchedulesView();
@@ -1538,19 +1548,33 @@ async function refreshFooterIcons(){
       if(have&&have.fetched_at===p.fetched_at)return; // unchanged since last time
       const r=await fetchT(`${API}/plugins/${p.id}/data`,{headers:authHeaders()});
       if(r.ok){const j=await r.json();footerData[p.id]={fetched_at:j.fetched_at,data:j.data};}
-    }catch(e){/* footerValue rejects a cache entry whose timestamp does not match */}
+    }catch(e){/* footerBrief rejects a cache entry whose timestamp does not match */}
   }));
   renderFooterIcons();
 }
-function footerValue(p){
+// {text, icon, color, trend, trendColor, trendLabel, label}; see docs/PLUGINS.md
+function footerBrief(p){
   const have=footerData[p.id],view=infoViews[p.id];
-  if(!have||have.fetched_at!==p.fetched_at||!have.data||!view||!view.brief)return'–';
-  try{return view.brief(have.data,infoCtx())||'–';}
-  catch(e){console.error(`footer icon ${p.id}`,e);return'–';}
+  const none={text:'–',color:'var(--text2)'};
+  if(!have||have.fetched_at!==p.fetched_at||!have.data||!view||!view.brief)return none;
+  try{return view.brief(have.data,infoCtx())||none;}
+  catch(e){console.error(`footer icon ${p.id}`,e);return none;}
 }
+const TREND_ARROW='<svg viewBox="0 0 12 16"><path d="M6 0L12 7H8.3V16H3.7V7H0Z"/></svg>';
 function renderFooterIcons(){
-  document.getElementById('footer-icons').innerHTML=footerShown().map(p=>
-    `<div class="footer-icon" role="button" data-footer="${escHtml(p.id)}" aria-label="${escHtml(p.name)}"${p.error||p.stale?' style="opacity:.5"':''}>${iconSpan(ICON_PATHS[p.icon]?p.icon:'info',24,'var(--cool)')}<span>${escHtml(footerValue(p))}</span></div>`).join('');
+  document.getElementById('footer-icons').innerHTML=footerShown().map(p=>{
+    const b=footerBrief(p),icon=[b.icon,p.icon].find(n=>ICON_PATHS[n])||'info';
+    const label=[p.name,b.text,b.trend&&(b.trendLabel||b.trend),b.label].filter(Boolean).join(', ');
+    const arrow=b.trend?`<span class="trend" data-trend="${b.trend}" style="color:${b.trendColor||'var(--text)'}${b.trend==='down'?';transform:rotate(180deg)':''}">${TREND_ARROW}</span>`:'';
+    return `<div class="footer-icon" role="button" data-footer="${escHtml(p.id)}" data-icon="${icon}" aria-label="${escHtml(label)}"${p.error||p.stale?' style="opacity:.5"':''}><span class="footer-glyph" style="color:${b.color||'var(--cool)'}">${svgIcon(icon)}${arrow}</span><span class="footer-value">${escHtml(b.text)}</span></div>`;
+  }).join('');
+  fitFooterValues();
+}
+// One size for all of them: the largest at which the widest still fits its slot
+function fitFooterValues(){
+  const values=[...document.querySelectorAll('.footer-value')];
+  const ratio=Math.min(1,...values.map(v=>v.offsetWidth?v.parentElement.clientWidth/v.offsetWidth:1));
+  if(ratio<1)values.forEach(v=>{v.style.fontSize=`${Math.max(10,parseFloat(getComputedStyle(v).fontSize)*ratio)}px`;});
 }
 function renderFooterEditBtn(){
   const b=document.getElementById('footer-edit-btn');

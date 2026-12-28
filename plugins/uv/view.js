@@ -122,12 +122,16 @@
       </div>`;
   }
 
+  // the sun takes the WHO category's color; a moon once the UV is gone
   function brief(data, ctx) {
     const now = ctx.now / 1000;
     const i = data.series.findIndex(([t]) => t > now);
     if (i < 1) return null;
     const [t0, a] = data.series[i - 1], [t1, b] = data.series[i];
-    return String(Math.round(a + ((b - a) * (now - t0)) / (t1 - t0)));
+    const uv = a + ((b - a) * (now - t0)) / (t1 - t0);
+    if (uv <= 0) return { text: "0", icon: "moon", color: "var(--violet)" };
+    const level = levelOf(uv);
+    return { text: String(Math.round(uv)), color: level.color, label: level.name };
   }
 
   window.KioskPlugins.register("uv", { render, brief });

@@ -218,10 +218,14 @@ const footerIds = (window) => [...window.document.querySelectorAll("[data-footer
 test("footer icons: live value, tap to open, fewer when both units show", async () => {
   const { window, $, click, requests } = await boot(footerSet(), { tides: fresh(tideData(), { fetched_at: "T1" }) }, ["tides", "a", "b", "c"]);
   assert.deepEqual(footerIds(window), ["tides", "a", "b"]); // °C·°F leaves room for 3
-  await waitFor(() => $('[data-footer="tides"]').textContent === "▲0.5m");
+  await waitFor(() => $('[data-footer="tides"]').textContent === "0.5m");
+  assert.equal($('[data-footer="tides"] .trend').dataset.trend, "up");
+  assert.equal($('[data-footer="tides"]').getAttribute("aria-label"), "tides, 0.5m, rising");
   assert.equal($('[data-footer="a"]').textContent, "–"); // no view, no data: still tappable
   click($("#unit-toggle"));
   assert.deepEqual(footerIds(window), ["tides", "a", "b", "c"]);
+  // the weather re-renders in the same pass, since its width sets how many fit
+  assert.equal($("#footer-outdoor-temp").textContent, window.fmtOutdoorShort());
   const loads = () => requests.filter((u) => u.includes("/tides/data")).length;
   await waitFor(() => loads() === 1);
   await window.refreshAll();
@@ -334,7 +338,7 @@ test("newer descriptor with failed data fetch never presents the stale brief", a
   const list = footerSet();
   const results = { tides: fresh(tideData(), { fetched_at: "T1" }) };
   const { window, $ } = await boot(list, results, ["tides"]);
-  await waitFor(() => $('[data-footer="tides"]').textContent === "▲0.5m");
+  await waitFor(() => $('[data-footer="tides"]').textContent === "0.5m");
   list[0].fetched_at = "T2";
   delete results.tides;
   await window.refreshAll();

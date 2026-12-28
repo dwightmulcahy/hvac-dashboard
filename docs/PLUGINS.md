@@ -58,9 +58,13 @@ it to pause while the market is closed.
 every 12 s. `ctx` = `{now, imperial, esc, message, temp, wind, icon,
 weatherIcon}`. Escape outside text with `ctx.esc()`. Don't make network calls.
 
-**brief(data, ctx)** (optional): a value of about 6 characters for the kiosk
-footer, or `null` for none. Pass it to `register` beside `render`, and set
-`"footer": true` in the manifest to make the screen selectable there.
+**brief(data, ctx)** (optional): what the kiosk footer shows, or `null` for
+nothing yet. Returns `{text, icon?, color?, trend?, trendColor?, label?,
+trendLabel?}`: `text` is about 5 characters, `icon` replaces the manifest's,
+`trend` (`"up"` or `"down"`) adds an arrow, and the labels are for screen
+readers. Let the icon carry the state, so `text` can stay short. Pass it to
+`register` beside `render`, and set `"footer": true` in the manifest to make the
+screen selectable there.
 
 ## Behavior
 

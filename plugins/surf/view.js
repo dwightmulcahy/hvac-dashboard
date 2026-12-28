@@ -61,10 +61,20 @@
       <div style="font-size:11px;color:var(--text2);text-align:center">Open-Meteo · offshore model estimate · next 3 days · not for navigation</div>`;
   }
 
+  // arrow = building or easing over the next 6 hours, by a tenth or more
   function brief(data, ctx) {
-    const h = data.hours.find((x) => x.t > ctx.now / 1000 - HOUR);
-    if (!h) return null;
-    return ctx.imperial ? `${(h.wave * 3.28084).toFixed(1)}ft` : `${h.wave.toFixed(1)}m`;
+    const i = data.hours.findIndex((x) => x.t > ctx.now / 1000 - HOUR);
+    if (i < 0) return null;
+    const wave = data.hours[i].wave;
+    const later = data.hours[i + 6];
+    const ratio = later && wave > 0 ? later.wave / wave : 1;
+    const trend = ratio >= 1.1 ? "up" : ratio <= 0.9 ? "down" : null;
+    return {
+      text: ctx.imperial ? `${(wave * 3.28084).toFixed(1)}ft` : `${wave.toFixed(1)}m`,
+      color: "#38bdf8",
+      trend,
+      trendLabel: trend === "up" ? "building" : "easing",
+    };
   }
 
   window.KioskPlugins.register("surf", { render, brief });
