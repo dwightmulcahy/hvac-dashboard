@@ -1,0 +1,12 @@
+{
+  "name": "Earthquakes",
+  "icon": "seismic",
+  "description": "Recent earthquakes near the weather location, from USGS (free, no key). Small local quakes may be missing.",
+  "refresh_secs": 600,
+  "uses_weather_location": true,
+  "settings": [
+    {"key": "min_magnitude", "type": "number", "label": "Smallest magnitude", "help": "Blank = 3."},
+    {"key": "radius_km", "type": "number", "label": "Within (km)", "help": "Blank = 300."},
+    {"key": "days", "type": "number", "label": "Days to show", "help": "1 to 30. Blank = 7."}
+  ]
+}
