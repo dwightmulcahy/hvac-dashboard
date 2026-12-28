@@ -81,5 +81,11 @@
     );
   }
 
-  window.KioskPlugins.register("btc", { render });
+  function brief(data) {
+    const p = data.price;
+    if (p >= 999500) return `$${(p / 1e6).toFixed(2)}M`;
+    return p >= 99950 ? `$${Math.round(p / 1000)}k` : `$${(p / 1000).toFixed(1)}k`;
+  }
+
+  window.KioskPlugins.register("btc", { render, brief });
 })();

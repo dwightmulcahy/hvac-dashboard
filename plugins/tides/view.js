@@ -96,5 +96,14 @@
       <div style="font-size:11px;color:var(--text2);text-align:center">Relative to mean sea level · model estimate, not for navigation</div>`;
   }
 
-  window.KioskPlugins.register("tides", { render });
+  function brief(data, ctx) {
+    const now = ctx.now / 1000;
+    const level = heightAt(data.series, now);
+    if (level === null) return null;
+    const next = data.extremes.find((e) => e.t > now);
+    const v = Math.round((ctx.imperial ? level * 3.28084 : level) * 10) / 10;
+    return `${next ? (next.type === "high" ? "▲" : "▼") : ""}${v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}${ctx.imperial ? "ft" : "m"}`;
+  }
+
+  window.KioskPlugins.register("tides", { render, brief });
 })();

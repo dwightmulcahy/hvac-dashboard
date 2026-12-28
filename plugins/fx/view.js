@@ -72,5 +72,12 @@
     );
   }
 
-  window.KioskPlugins.register("fx", { render });
+  // the first currency in the list
+  function brief(data) {
+    const points = data.rates[0].points;
+    const v = points[points.length - 1][1];
+    return `₡${v.toFixed(v < 100 ? 2 : 0)}`;
+  }
+
+  window.KioskPlugins.register("fx", { render, brief });
 })();

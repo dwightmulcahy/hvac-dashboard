@@ -2,6 +2,7 @@
   "name": "Earthquakes",
   "icon": "seismic",
   "description": "Recent earthquakes near the weather location, from USGS (free, no key). Small local quakes may be missing.",
+  "footer": true,
   "refresh_secs": 600,
   "uses_weather_location": true,
   "settings": [

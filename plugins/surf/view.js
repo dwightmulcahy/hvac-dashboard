@@ -61,5 +61,11 @@
       <div style="font-size:11px;color:var(--text2);text-align:center">Open-Meteo · offshore model estimate · next 3 days · not for navigation</div>`;
   }
 
-  window.KioskPlugins.register("surf", { render });
+  function brief(data, ctx) {
+    const h = data.hours.find((x) => x.t > ctx.now / 1000 - HOUR);
+    if (!h) return null;
+    return ctx.imperial ? `${(h.wave * 3.28084).toFixed(1)}ft` : `${h.wave.toFixed(1)}m`;
+  }
+
+  window.KioskPlugins.register("surf", { render, brief });
 })();

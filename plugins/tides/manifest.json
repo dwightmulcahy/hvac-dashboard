@@ -2,6 +2,7 @@
   "name": "Tides",
   "icon": "waves",
   "description": "Tide curve and next high/low from Open-Meteo Marine (free, no key).",
+  "footer": true,
   "refresh_secs": 21600,
   "settings": [
     {

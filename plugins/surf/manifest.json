@@ -2,6 +2,7 @@
   "name": "Surf and sea",
   "icon": "wave",
   "description": "Wave height, swell, wind and water temperature from Open-Meteo (free, no key).",
+  "footer": true,
   "refresh_secs": 3600,
   "fallback_location_from": "tides",
   "settings": [

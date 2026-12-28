@@ -29,6 +29,8 @@ CONFIG_FILE = os.environ.get("PLUGINS_FILE") or os.path.join(
 FETCH_TIMEOUT_SECS = 20
 RETRY_BASE_SECS = 60
 RETRY_MAX_SECS = 3600
+FOOTER_KEY = "_footer"  # beside the plugin ids in plugins.json; ids never start with _
+FOOTER_MAX = 4
 FIELD_TYPES = ("text", "number", "secret", "location", "date")
 
 
@@ -184,6 +186,22 @@ def update(p: Plugin, enabled: bool | None, values: dict):
     p.wake.set()
 
 
+def footer_icons() -> list[str]:
+    """Ids shown in the kiosk footer, in order."""
+    return [i for i in _config.get(FOOTER_KEY, []) if i in PLUGINS and PLUGINS[i].manifest.get("footer")]
+
+
+def set_footer_icons(ids: list[str]):
+    ids = list(dict.fromkeys(ids))
+    if len(ids) > FOOTER_MAX:
+        raise ValueError(f"The footer holds {FOOTER_MAX} icons at most")
+    for i in ids:
+        if i not in PLUGINS or not PLUGINS[i].manifest.get("footer"):
+            raise ValueError(f"'{i}' can't be a footer icon")
+    _config[FOOTER_KEY] = ids
+    _save_config()
+
+
 def _reset(p: Plugin):
     """Data for the previous settings (another town, say) must not linger."""
     p.data = p.fetched_at = p.error = None
@@ -225,6 +243,7 @@ def describe(p: Plugin) -> dict:
         },
         "enabled": _enabled(p),
         "always_on": _always_on(p),
+        "footer": bool(p.manifest.get("footer")),
         "configured": is_configured(p),
         **status(p),
     }

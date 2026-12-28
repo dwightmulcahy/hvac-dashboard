@@ -2,6 +2,7 @@
   "name": "Exchange rates",
   "icon": "exchange",
   "description": "Colones per dollar, euro or other currency, with 30d / 90d / 1y charts, from Frankfurter (free, no key). Reference rates, not your bank's.",
+  "footer": true,
   "refresh_secs": 21600,
   "settings": [
     {

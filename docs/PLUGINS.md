@@ -58,8 +58,17 @@ it to pause while the market is closed.
 every 12 s. `ctx` = `{now, imperial, esc, message, temp, wind, icon,
 weatherIcon}`. Escape outside text with `ctx.esc()`. Don't make network calls.
 
+**brief(data, ctx)** (optional): a value of about 6 characters for the kiosk
+footer, or `null` for none. Pass it to `register` beside `render`, and set
+`"footer": true` in the manifest to make the screen selectable there.
+
 ## Behavior
 
+- Footer icons are picked on the kiosk: Info → Footer icons. Three fit when the
+  kiosk shows °C and °F together, four otherwise, with fewer if available width
+  is smaller. Up to four choices are saved regardless of display size so hidden
+  selections are preserved. The editor shows the saved and visible counts. The
+  choice is stored in `plugins.json` and applies to every kiosk.
 - Each plugin runs in its own task (`plugin_host.py`), apart from the HVAC loop.
 - A fetch is cut off after 20 s. Failures retry after 1 min, doubling to 1 h,
   and the last good data stays up with a warning.

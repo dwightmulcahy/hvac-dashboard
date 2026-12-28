@@ -92,5 +92,13 @@
       <div style="font-size:11px;color:var(--text2);text-align:center;margin-top:6px">${ctx.esc(data.location)} · calculated, for a flat horizon</div>`;
   }
 
-  window.KioskPlugins.register("sunmoon", { render });
+  // the next sunrise (up) or sunset (down)
+  function brief(data, ctx) {
+    const next = data.sun.find(([t]) => t > ctx.now / 1000);
+    if (!next) return null;
+    const time = new Date(next[0] * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return `${next[1] ? "↑" : "↓"}${time.replace(/[^\d:]/g, "")}`;
+  }
+
+  window.KioskPlugins.register("sunmoon", { render, brief });
 })();

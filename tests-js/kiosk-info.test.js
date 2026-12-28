@@ -41,7 +41,8 @@ function tideData(now = Date.now() / 1000) {
   };
 }
 
-async function boot(plugins, results) {
+async function boot(plugins, results, footer = [], saves = null, saveHook = null) {
+  const requests = [];
   const ok = (body) => ({ ok: true, status: 200, json: async () => body });
   const dom = new JSDOM(html, {
     runScripts: "dangerously",
@@ -49,10 +50,19 @@ async function boot(plugins, results) {
     url: "http://localhost/kiosk.html",
     beforeParse(window) {
       window.console.error = () => {};
-      window.fetch = async (url) => {
+      window.fetch = async (url, opts) => {
         const u = String(url);
         if (u.includes("/auth/login-pin")) return ok({ token: "t", username: "me", role: "viewer" });
-        if (u.endsWith("/plugins")) return ok({ plugins });
+        requests.push(u);
+        if (u.endsWith("/footer-icons")) {
+          const ids = JSON.parse(opts.body).ids;
+          if (!saves) return { ok: false, status: 403 };
+          saves.push(ids);
+          if (saveHook && !(await saveHook(ids))) return { ok: false, status: 500 };
+          footer = ids;
+          return ok({ footer });
+        }
+        if (u.endsWith("/plugins")) return ok({ plugins, footer });
         const m = u.match(/\/plugins\/(\w+)\/data/);
         if (m) return results[m[1]] ? ok(results[m[1]]) : { ok: false, status: 500 };
         if (u.includes("/devices")) return ok({ devices: [] });
@@ -86,7 +96,7 @@ async function boot(plugins, results) {
   for (const k of ["1", "2", "3", "4", "enter"]) click($(`[data-key="${k}"]`));
   await waitFor(() => $("#footer-updated").textContent || $("#main-screen").classList.contains("active"));
   await window.refreshAll();
-  return { window, $, click };
+  return { window, $, click, requests };
 }
 
 const plugin = (id, extra) => ({ id, name: id, icon: "waves", enabled: true, configured: true, ...extra });
@@ -202,6 +212,63 @@ test("footer weather without a location explains how to set one", async () => {
   window.close();
 });
 
+const footerSet = () => ["tides", "a", "b", "c", "d"].map((id) => plugin(id, { footer: true, fetched_at: "T1" }));
+const footerIds = (window) => [...window.document.querySelectorAll("[data-footer]")].map((e) => e.dataset.footer);
+
+test("footer icons: live value, tap to open, fewer when both units show", async () => {
+  const { window, $, click, requests } = await boot(footerSet(), { tides: fresh(tideData(), { fetched_at: "T1" }) }, ["tides", "a", "b", "c"]);
+  assert.deepEqual(footerIds(window), ["tides", "a", "b"]); // °C·°F leaves room for 3
+  await waitFor(() => $('[data-footer="tides"]').textContent === "▲0.5m");
+  assert.equal($('[data-footer="a"]').textContent, "–"); // no view, no data: still tappable
+  click($("#unit-toggle"));
+  assert.deepEqual(footerIds(window), ["tides", "a", "b", "c"]);
+  const loads = () => requests.filter((u) => u.includes("/tides/data")).length;
+  await waitFor(() => loads() === 1);
+  await window.refreshAll();
+  await window.refreshAll();
+  assert.equal(loads(), 1); // same fetched_at: not downloaded again
+  click($('[data-footer="tides"]'));
+  await waitFor(() => $('[data-tide="level"]'));
+  window.close();
+});
+
+test("footer icons are picked in the Info picker and saved at once", async () => {
+  const saves = [];
+  const list = [plugin("weather", { always_on: true }), ...footerSet()];
+  const { window, $, click } = await boot(list, { tides: fresh(tideData()) }, [], saves);
+  assert.equal($("#footer-edit-btn").style.display, "none");
+  click($("#info-btn"));
+  click($("#footer-edit-btn"));
+  assert.equal($("#info-view").style.display, "flex"); // the header's own tap would have left
+  assert.equal($('[data-plugin="weather"]').disabled, true);
+  for (const id of ["b", "tides", "a", "c"]) {
+    click($(`[data-plugin="${id}"]`));
+    await waitFor(() => !$(`[data-plugin="${id}"]`).disabled);
+  }
+  assert.deepEqual(saves[3], ["b", "tides", "a", "c"]);
+  assert.match($("#sub-header").textContent, /4 of 4 saved · 3 shown/);
+  assert.deepEqual(footerIds(window), ["b", "tides", "a"]);
+  click($('[data-plugin="tides"]'));
+  await waitFor(() => saves.length === 5 && !$(`[data-plugin="tides"]`).disabled);
+  assert.deepEqual(footerIds(window), ["b", "a", "c"]);
+  click($("#footer-edit-btn")); // Done
+  click($('[data-plugin="tides"]'));
+  await waitFor(() => $('[data-tide="level"]')); // tiles open screens again
+  assert.equal($("#footer-edit-btn").style.display, "none");
+  assert.equal(saves.length, 5);
+  window.close();
+});
+
+test("a view-only PIN gets told and the choice reverts", async () => {
+  const { window, $, click } = await boot(footerSet(), {}, ["a"]);
+  click($("#info-btn"));
+  click($("#footer-edit-btn"));
+  click($('[data-plugin="b"]'));
+  await waitFor(() => /view-only/.test($("#sub-header").textContent));
+  assert.deepEqual(footerIds(window), ["a"]);
+  window.close();
+});
+
 test("picker, swipe, and a broken or missing view stays contained", async () => {
   const { window, $, click } = await boot([plugin("tides"), plugin("broken"), plugin("missing"), plugin("nodata")], {
     tides: fresh(tideData()),
@@ -237,4 +304,54 @@ test("picker keeps to three rows as screens are added", async () => {
     assert.ok($("#info-body").innerHTML.includes(`repeat(${columns},`), `${count} screens`);
     window.close();
   }
+});
+
+
+test("footer saves are serialized and failed saves do not lose hidden choices", async () => {
+  const saves = [];
+  let finish;
+  const hook = () => new Promise((resolve) => { finish = resolve; });
+  const { window, $, click } = await boot(footerSet(), {}, ["a", "b", "c", "d"], saves, hook);
+  click($("#info-btn"));
+  click($("#footer-edit-btn"));
+  click($('[data-plugin="a"]'));
+  assert.ok($('[data-plugin="b"]').disabled);
+  click($('[data-plugin="b"]'));
+  await waitFor(() => saves.length === 1);
+  assert.deepEqual(saves[0], ["b", "c", "d"]);
+  finish(false);
+  await waitFor(() => /Not saved/.test($("#sub-header").textContent));
+  assert.deepEqual(footerIds(window), ["a", "b", "c"]);
+  click($('[data-plugin="a"]'));
+  await waitFor(() => saves.length === 2);
+  finish(true);
+  await waitFor(() => !$('[data-plugin="a"]').disabled);
+  assert.deepEqual(footerIds(window), ["b", "c", "d"]);
+  window.close();
+});
+
+test("newer descriptor with failed data fetch never presents the stale brief", async () => {
+  const list = footerSet();
+  const results = { tides: fresh(tideData(), { fetched_at: "T1" }) };
+  const { window, $ } = await boot(list, results, ["tides"]);
+  await waitFor(() => $('[data-footer="tides"]').textContent === "▲0.5m");
+  list[0].fetched_at = "T2";
+  delete results.tides;
+  await window.refreshAll();
+  assert.equal($('[data-footer="tides"]').textContent, "–");
+  window.close();
+});
+
+
+test("smaller available footer width reduces shown icons without changing saved choices", async () => {
+  const { window, $, click } = await boot(footerSet(), {}, ["a", "b", "c", "d"]);
+  click($("#unit-toggle"));
+  let width = 100;
+  Object.defineProperty($("#footer-icons"), "clientWidth", { get: () => width });
+  await window.refreshAll();
+  assert.deepEqual(footerIds(window), ["a", "b"]);
+  width = 200;
+  await window.refreshAll();
+  assert.deepEqual(footerIds(window), ["a", "b", "c", "d"]);
+  window.close();
 });
