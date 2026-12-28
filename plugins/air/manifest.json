@@ -1,0 +1,8 @@
+{
+  "name": "Air quality",
+  "icon": "wind",
+  "description": "US and European AQI, PM2.5, PM10 and Saharan dust for the weather location, from Open-Meteo and CAMS (free, no key).",
+  "refresh_secs": 3600,
+  "uses_weather_location": true,
+  "settings": []
+}
