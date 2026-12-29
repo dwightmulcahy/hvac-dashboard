@@ -215,9 +215,9 @@ test("footer weather without a location explains how to set one", async () => {
 const footerSet = () => ["tides", "a", "b", "c", "d"].map((id) => plugin(id, { footer: true, fetched_at: "T1" }));
 const footerIds = (window) => [...window.document.querySelectorAll("[data-footer]")].map((e) => e.dataset.footer);
 
-test("footer icons: live value, tap to open, fewer when both units show", async () => {
+test("footer icons: live value, tap to open, four in either unit mode", async () => {
   const { window, $, click, requests } = await boot(footerSet(), { tides: fresh(tideData(), { fetched_at: "T1" }) }, ["tides", "a", "b", "c"]);
-  assert.deepEqual(footerIds(window), ["tides", "a", "b"]); // °C·°F leaves room for 3
+  assert.deepEqual(footerIds(window), ["tides", "a", "b", "c"]);
   await waitFor(() => $('[data-footer="tides"]').textContent === "0.5m");
   assert.equal($('[data-footer="tides"] .trend').dataset.trend, "up");
   assert.equal($('[data-footer="tides"]').getAttribute("aria-label"), "tides, 0.5m, rising");
@@ -250,8 +250,8 @@ test("footer icons are picked in the Info picker and saved at once", async () =>
     await waitFor(() => !$(`[data-plugin="${id}"]`).disabled);
   }
   assert.deepEqual(saves[3], ["b", "tides", "a", "c"]);
-  assert.match($("#sub-header").textContent, /4 of 4 saved · 3 shown/);
-  assert.deepEqual(footerIds(window), ["b", "tides", "a"]);
+  assert.match($("#sub-header").textContent, /4 of 4 saved · 4 shown/);
+  assert.deepEqual(footerIds(window), ["b", "tides", "a", "c"]);
   click($('[data-plugin="tides"]'));
   await waitFor(() => saves.length === 5 && !$(`[data-plugin="tides"]`).disabled);
   assert.deepEqual(footerIds(window), ["b", "a", "c"]);
@@ -316,6 +316,7 @@ test("footer saves are serialized and failed saves do not lose hidden choices", 
   let finish;
   const hook = () => new Promise((resolve) => { finish = resolve; });
   const { window, $, click } = await boot(footerSet(), {}, ["a", "b", "c", "d"], saves, hook);
+  Object.defineProperty($("#footer-icons"), "clientWidth", { get: () => 160 }); // room for 3: "d" is hidden
   click($("#info-btn"));
   click($("#footer-edit-btn"));
   click($('[data-plugin="a"]'));
