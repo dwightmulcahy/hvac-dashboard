@@ -365,10 +365,14 @@ test("kiosk: temp units, power-on to last mode, FAN mode, KEEP, ECO", async (t) 
 
   // ── footer clock stays put ──
 
-  await t.test("footer is a 1fr/auto/1fr grid so the clock can't drift", () => {
+  await t.test("footer clock is anchored to the right, beside a fixed-width age", () => {
     const css = window.getComputedStyle($("#footer-meta"));
     assert.equal(css.display, "grid");
-    assert.equal(css.gridTemplateColumns, "1fr auto 1fr");
+    assert.equal(css.gridTemplateColumns, "1fr auto auto");
+    window.tickClock();
+    const age = $("#footer-updated");
+    assert.equal(window.getComputedStyle(age).width, "52px");
+    assert.match(age.innerHTML, /^updated<br>\d+[sm] ago$/);
   });
 
   await t.test("footer-meta fills remaining height; outdoor temp has its own element", () => {

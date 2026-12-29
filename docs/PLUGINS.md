@@ -68,9 +68,8 @@ screen selectable there.
 
 ## Behavior
 
-- Footer icons are picked on the kiosk: Info → Footer icons. Three fit when the
-  kiosk shows °C and °F together, four otherwise, with fewer if available width
-  is smaller. Up to four choices are saved regardless of display size so hidden
+- Footer icons are picked on the kiosk: Info → Footer icons. Four fit on an
+  800 px panel, with fewer if available width is smaller. Up to four choices are saved regardless of display size so hidden
   selections are preserved. The editor shows the saved and visible counts. The
   choice is stored in `plugins.json` and applies to every kiosk.
 - Each plugin runs in its own task (`plugin_host.py`), apart from the HVAC loop.
